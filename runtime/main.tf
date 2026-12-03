@@ -102,6 +102,9 @@ module "elasticache" {
   # ELASTICACHE CONFIGURATION
   engine_version       = var.elasticache_engine_version
   node_type            = var.elasticache_node_type
+  # Default parameter group intentionally selected.
+  # No custom Redis parameters are required.
+  # tflint-ignore: aws_elasticache_replication_group_default_parameter_group
   parameter_group_name = var.elasticache_parameter_group_name
   port                 = var.elasticache_port
 }
