@@ -32,6 +32,8 @@ resource "aws_security_group" "main" {
 # ELASTICACHE REDIS
 
 resource "aws_elasticache_replication_group" "main" {
+  #checkov:skip=CKV_AWS_191:Encryption at rest is enabled using the default AWS-managed encryption key.
+  #checkov:skip=CKV2_AWS_50:Single-node deployment intentionally selected to minimize costs in the temporary academic environment.
   replication_group_id = "${var.name_prefix}-redis"
   description          = "Redis cache for Evaluation Service"
 
@@ -54,6 +56,13 @@ resource "aws_elasticache_replication_group" "main" {
   at_rest_encryption_enabled = true
   transit_encryption_enabled = true
   transit_encryption_mode    = "required"
+
+  auth_token_wo = jsondecode(
+    ephemeral.aws_secretsmanager_secret_version.redis.secret_string
+  ).auth_token
+
+  auth_token_wo_version      = var.credentials_version
+  auth_token_update_strategy = "SET"
 
   snapshot_retention_limit = 0
   apply_immediately        = true

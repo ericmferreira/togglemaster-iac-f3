@@ -11,6 +11,7 @@ module "iam" {
   database_secret_arns = data.terraform_remote_state.persistent.outputs.database_secret_arns
   sqs_queue_arn        = module.sqs.queue_arn
   dynamodb_table_arn   = module.dynamodb.table_arn
+  redis_secret_arn     = data.terraform_remote_state.persistent.outputs.redis_secret_arn
 }
 
 module "eks" {
@@ -107,4 +108,6 @@ module "elasticache" {
   # tflint-ignore: aws_elasticache_replication_group_default_parameter_group
   parameter_group_name = var.elasticache_parameter_group_name
   port                 = var.elasticache_port
+  redis_secret_arn     = data.terraform_remote_state.persistent.outputs.redis_secret_arn
+  credentials_version  = 1
 }

@@ -12,3 +12,8 @@ variable "dynamodb_table_arn" {
   description = "ARN da tabela DynamoDB do Analytics Service"
   type        = string
 }
+
+variable "redis_secret_arn" {
+  description = "ARN do Secret utilizado pelo ElastiCache Redis"
+  type        = string
+}

@@ -41,3 +41,14 @@ variable "port" {
   description = "Porta utilizada pelo Redis"
   type        = number
 }
+
+variable "redis_secret_arn" {
+  description = "ARN do Secret utilizado para armazenar o token Redis"
+  type        = string
+}
+
+variable "credentials_version" {
+  description = "Versão da credencial utilizada pelo Redis"
+  type        = number
+  default     = 1
+}
