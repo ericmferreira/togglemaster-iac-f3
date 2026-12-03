@@ -61,8 +61,6 @@ resource "aws_db_instance" "database" {
 
   password_wo_version = each.value.credentials_version
 
-  manage_master_user_password = false
-
   port = 5432
 
   db_subnet_group_name   = aws_db_subnet_group.main.name
