@@ -10,57 +10,13 @@ ciclo de vida temporário: podem ser provisionados para testes,
 validações e demonstrações e destruídos quando não forem necessários,
 preservando os recursos auxiliares.
 
-## Recursos previstos
+## Recursos declarados
 
-A composição final será definida pelos módulos e recursos Terraform
-implementados neste diretório. O escopo previsto inclui:
-
--   VPC, subnets, Internet Gateway, tabelas de rotas e security groups.
--   Amazon EKS e node groups.
--   Amazon RDS PostgreSQL para os serviços que utilizam PostgreSQL.
--   Amazon ElastiCache Redis.
--   Amazon DynamoDB (`ToggleMasterAnalytics`).
--   Amazon SQS.
--   Componentes de exposição da aplicação, incluindo AWS Load Balancer
-    Controller e Application Load Balancer, conforme a implementação.
-
-A lista acima representa o escopo planejado; consulte os arquivos
-Terraform e os outputs para identificar o que está efetivamente
-provisionado.
+Sete módulos instanciados: network, iam, eks, dynamodb, sqs, rds e elasticache. O último plan confirmou `61 to add, 0 to change, 0 to destroy`. Runtime ainda não provisionado. Consulte o [README principal](../README.md) para parâmetros e decisões, e o [checkpoint](../DOCS/checkpoint.md) para pendências.
 
 ## State remoto
 
-Este é o único diretório que utiliza o backend remoto S3.
-
-O bucket é criado pelo Bootstrap. O Runtime utiliza uma chave própria:
-
-``` hcl
-terraform {
-  backend "s3" {
-    bucket       = "NOME-DO-BUCKET-CRIADO-PELO-BOOTSTRAP"
-    key          = "runtime/terraform.tfstate"
-    region       = "us-east-2"
-    use_lockfile = true
-  }
-}
-```
-
-Substitua o placeholder pelo valor real do output `state_bucket_name` do
-Bootstrap.
-
-O backend deve ser configurado antes da primeira execução do Runtime.
-Como o bucket já existe, inicialize o diretório com:
-
-``` powershell
-terraform init
-```
-
-Se o Runtime já tiver sido inicializado anteriormente com state local,
-use `terraform init -migrate-state` para migrá-lo ao backend S3,
-revisando a confirmação apresentada pelo Terraform.
-
-O acesso ao bucket é privado e autenticado por IAM. Não é necessário
-habilitar acesso público.
+Backend S3 `togglemaster-terraform-state-rm375819`, chave `runtime/terraform.tfstate`, região `us-east-2`, `encrypt = true`, `use_lockfile = true`. Persistent também utiliza backend remoto, em chave distinta. `data.tf` recupera os ARNs dos Secrets persistentes por remote state. Bootstrap conserva seu próprio state local.
 
 ## Pré-requisitos
 
@@ -85,7 +41,8 @@ A partir deste diretório:
 terraform init
 terraform validate
 terraform plan
-terraform apply
+# Apply somente após autorização, revisão de custos e do plano.
+# terraform apply
 ```
 
 Para consultar os outputs:
@@ -139,5 +96,9 @@ recursos gerenciados pelo Persistent.
 ## Fora do escopo
 
 Este diretório não gerencia o bucket S3 de state, os repositórios ECR,
-os secrets persistentes, os códigos-fonte dos microserviços ou seus
+os containers de Secrets persistentes (suas versões são gerenciadas pelo módulo RDS), os códigos-fonte dos microserviços ou seus
 pipelines de build.
+
+## Pré-provisionamento
+
+Terraform 1.17.2 e AWS provider 6.72.0 conforme CLI; Random ~> 3.7. Configure `eks_public_access_cidrs` localmente, não versione tfvars com valores privados. CI IaC (fmt, validate sem backend, TFLint, Checkov e proposta de Gitleaks) ainda pendente. Antes do destroy, remover recursos criados por controllers, como ALB, e validar limpeza; preservar Persistent e Bootstrap.

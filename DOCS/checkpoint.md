@@ -1,10 +1,10 @@
 # Checkpoint integrado — ToggleMaster Fase 3
 
-**Data:** 03/12/2026 | **Ponto de retomada:** SQS | **Runtime:** sem apply.
+**Data:** 03/12/2026 | **Ponto de retomada:** CI do IaC (Checkov/TFLint) e revisão pré-apply | **Runtime:** sem apply.
 
 ## Instruções de retomada
 
-Continuar de onde paramos, sem reconstruir CI, IAM, Network, EKS ou DynamoDB. Usar PowerShell, Terraform, módulos pequenos e Conventional Commits com escopos. Apresentar alterações por arquivo, explicar decisões, executar fmt/init quando necessário/validate/plan, confirmar resultado e somente então sugerir commit. Não alterar código da aplicação para corrigir problemas de desenvolvimento. Não provisionar runtime sem autorização explícita. Não afirmar que um plano válido equivale a um ambiente funcional.
+Continuar de onde paramos, sem reconstruir CI da aplicação ou os sete módulos IaC. Usar PowerShell, Terraform, módulos pequenos e Conventional Commits com escopos. Apresentar alterações por arquivo, explicar decisões, executar fmt/init quando necessário/validate/plan, confirmar resultado e somente então sugerir commit. Não alterar código da aplicação para corrigir problemas de desenvolvimento. Não provisionar runtime sem autorização explícita. Não afirmar que um plano válido equivale a um ambiente funcional.
 
 ## Estado atual e evidências
 
@@ -21,10 +21,14 @@ Continuar de onde paramos, sem reconstruir CI, IAM, Network, EKS ou DynamoDB. Us
 | EKS Pod Identity | Declarado | Validação relatada; esperado 48 |
 | EKS root outputs | Declarado | Commit confirmado; sem novos recursos |
 | DynamoDB | Declarado | Validação sem erros relatada; esperado 49 |
-| SQS | Próximo | Ainda sem implementação |
-| RDS, Redis, secrets, controllers e CD | Pendentes | Não provisionados neste checkpoint |
+| SQS | Declarado | Plan 50; sem DLQ |
+| Secrets Manager persistent | Provisionado e commitado | Apply 3 added, 0 changed, 0 destroyed; list-secrets confirmado |
+| RDS + Secret Versions | Declarado | Plan 58 confirmado |
+| ElastiCache | Declarado | Plan 61 confirmado |
+| CI IaC | Próximo | Workflows vazios no ZIP |
+| Controllers, Helm, GitOps, CD | Pendentes | Runtime sem apply |
 
-Baseline: `Plan: 49 to add, 0 to change, 0 to destroy` (valor esperado; usuário confirmou ausência de erros, mas não colou a linha final do plan do DynamoDB). Commit sugerido `feat(dynamodb): implement analytics table with on-demand capacity`, ainda não confirmado explicitamente. Não repetir commit se já efetuado.
+Baseline confirmado: `Plan: 61 to add, 0 to change, 0 to destroy`. Persistent: 12 recursos gerenciados (mais dois data sources no histórico de state). Bootstrap: 1. Secrets commit confirmado; RDS e ElastiCache commits sugeridos, não inferir hashes nem repetir commits já realizados.
 
 ## CI: histórico consolidado
 
@@ -42,17 +46,67 @@ EKS: `togglemaster-eks`, versão default informada 1.36 (verificar oferta real a
 
 DynamoDB: módulo com main/variables/outputs/versions, `aws_dynamodb_table.main`, nome ToggleMasterAnalytics, hash event_id S, PAY_PER_REQUEST, PITR e deletion protection false, sem sort key/índices. README e app.py confirmam requisitos. `aws dynamodb list-tables --region us-east-2` retornou `TableNames: []`; não existe tabela legada. Outputs table_name/table_arn/table_id, expostos no runtime. Não criar no persistent. A aplicação usa PutItem, UUID como chave e delete_message só após sucesso. Não precisa declarar atributos não-chave. SDK boto3 1.43.114 informado no requirements, usa sessão padrão; confirmar credenciais de Pod Identity em execução, sem AWS keys estáticas.
 
-## Próximo passo exato: SQS
+## Runtime — SQS
 
-Criar módulo `runtime/modules/sqs/` e integrar ao root. Nome `analytics-queue` (compatível com IAM existente). Fila Standard é proposta, ainda não decisão final de implementação. Analytics recebe até 10 mensagens, WaitTimeSeconds=20, processa em série, grava no DynamoDB e só então deleta. Em JSON inválido/ClientError, não deleta; mensagem pode reaparecer. Avaliar DLQ/redrive e maxReceiveCount, visibility timeout suficiente para lote, retenção, criptografia SSE-SQS e long polling; não inventar valores como se estivessem aprovados. Verificar código evaluation-service para requisitos do produtor se necessário. Não alterar aplicação. Expor URL, ARN e nome; URL será usada em AWS_SQS_URL. Confirmar compatibilidade com policies evaluation (SendMessage), analytics (ReceiveMessage/DeleteMessage), KEDA (GetQueueAttributes). Considerar idempotência como limitação da aplicação: UUID novo a cada reprocessamento pode duplicar eventos; não refatorar no escopo IaC.
+Uma fila Standard `analytics-queue`, conforme o requisito de mensageria da Fase 3. Sem DLQ ou redrive (decisão explícita de escopo). Visibility timeout 60 s, retenção 345600 s (4 dias), long polling 20 s, criptografia SSE-SQS. O Evaluation publica eventos; Analytics consome até 10 mensagens por chamada, grava no DynamoDB e exclui a mensagem após sucesso. KEDA consulta atributos da fila. Entrega at-least-once e UUID novo por processamento podem gerar duplicidades; idempotência é limitação da aplicação, não será corrigida no IaC. Validar tempo de processamento dos lotes. Outputs nome, URL e ARN.
 
-## Pendências antes do apply e CD
+## Runtime — RDS PostgreSQL e credenciais
 
-- Confirmar quotas, oferta de versão EKS/add-ons e tipo EC2 nas AZs, custo de NAT/EC2/EKS/RDS/Redis/ALB; revisar plano e estratégia de limpeza.
-- Implementar RDS (auth, flag, targeting), Redis (evaluation), Secrets Manager e regras de rede. Arquitetura stateless; sem PVC para dados dos serviços.
-- Validar cluster, nodes, DNS, CNI, IAM/Pod Identity e conectividade; instalar controllers/operators, Helm e Argo CD. ALB previsto, KEDA apenas analytics. Validar ingressos e dependências conforme código.
-- Resolver estratégia de publicação/entrega sem enfraquecer gates; nenhuma imagem do teste deve ser presumida disponível.
-- Documentar evidências do apply e testes end-to-end, estimativas reais de custo e destroy; não remover persistent/bootstrap junto com runtime.
+Três instâncias privadas independentes, compartilhando DB Subnet Group e Security Group de ingresso TCP 5432 a partir do SG do EKS.
+
+| Serviço | Identifier | Database | Usuário inicial |
+|---|---|---|---|
+| Auth | togglemaster-auth-db | auth_db | auth_admin |
+| Flag | togglemaster-flag-db | flags_db | flag_admin |
+| Targeting | togglemaster-targeting-db | targeting_db | targeting_admin |
+
+PostgreSQL 16.16, db.t4g.micro, 20 GiB gp3 criptografado por instância, Single-AZ, sem exposição pública, backups 0 dias, sem snapshot final ou deletion protection, auto minor upgrade e Extended Support desabilitado. Configurações de laboratório descartável; classe/versão/storage confirmados pela listagem de opções AWS, não gratuidade. Os três schemas existentes em `db/init.sql` precisam ser inicializados no deploy, sem provisionadores SQL no Terraform. O uso inicial dos usuários administrativos nas aplicações é uma simplificação a revisar.
+
+Os containers dos Secrets `togglemaster/database/{auth,flag,targeting}` foram provisionados em persistent (3 adicionados, 0 alterados/destruídos). Runtime recupera os ARNs via `data.terraform_remote_state.persistent`; provider Random `~> 3.7` e Terraform 1.17.2/AWS 6.72.0 conforme CLI relatada. O módulo RDS usa `ephemeral.random_password` (32 caracteres alfanuméricos), `aws_secretsmanager_secret_version.secret_string_wo`, leitura efêmera por `version_id` e `aws_db_instance.password_wo`. `credentials_version` controla alterações. A intenção é não persistir senhas em state/plan; verificar no apply. O Secret armazena username/password/dbname; endpoint sai em output não sensível. A composição de DATABASE_URL e ESO ainda não foi implementada. A versão corrente pode permanecer no Secret após destroy do runtime, mas a credencial não acessará o banco destruído; nova criação deverá gerar outra senha. Rotação não atômica, não automatizada; testar reaplicação, substituição e falhas parciais.
+
+## Runtime — ElastiCache
+
+Redis OSS 7.1, `cache.t4g.micro`, `default.redis7`, replication group `togglemaster-redis` com um único node, sem réplicas, failover ou Multi-AZ. Subnet group privado; SG de ingresso TCP 6379 a partir do SG EKS. Criptografia em repouso e TLS obrigatório (`rediss://`); sem token de autenticação adicional nesta etapa. Retenção de snapshots 0. A aplicação usa Redis como cache recuperável. A versão 7.1 foi confirmada via CLI; a consulta de oferta de node falhou porque a operação indicada não existe. Confirmar disponibilidade efetiva no provisionamento. Outputs ID, ARN, endpoint primário, porta, URL TLS e SG/subnet group. Validar cliente e CA no deploy.
+
+## Qualidade e segurança do IaC — próxima etapa
+
+A CI deste repositório ainda não está implementada: `.github/workflows/` está vazio no ZIP revisado. A proposta é executar verificações em Pull Requests e pushes na main, sem credenciais AWS, sem backend remoto e sem apply/destroy:
+
+| Verificação | Escopo |
+|---|---|
+| Terraform fmt | `terraform fmt -check -recursive` na raiz |
+| Terraform validate | Matrix bootstrap/persistent/runtime; `terraform init -backend=false` e `terraform validate` |
+| TFLint | Regras Terraform e plugin AWS; verificar roots e módulos locais |
+| Checkov | Scan estático HCL das três camadas; relatório mesmo quando houver achados |
+| Gitleaks | Detecção de segredos no repositório e histórico conforme configuração |
+
+A implementação deverá fixar versões compatíveis das ferramentas, validar suporte aos blocos `ephemeral` e argumentos write-only, testar o comportamento dos gates e preservar relatórios sem divulgar state, plans ou credenciais. SARIF/Code Scanning dependerá da disponibilidade no repositório; artefatos são alternativa. Não desabilitar regras globalmente para obter uma execução verde. Classificar achados, corrigir bloqueadores e registrar exceções específicas, justificadas e aprovadas. O scan não comprova funcionamento na AWS. A CI não fará plan remoto, pois exigiria uma identidade AWS própria; o apply permanece manual e controlado.
+
+Terragrunt não é exigido pelo enunciado da Fase 3. Não será introduzido neste momento: os três roots e os módulos Terraform atendem à organização atual sem uma camada adicional de orquestração. Checkov e TFLint são melhorias DevSecOps do IaC, não exigências literais adicionais ao enunciado.
+
+Referências: [Checkov](https://github.com/bridgecrewio/checkov), [TFLint](https://github.com/terraform-linters/tflint), [Terraform validate](https://developer.hashicorp.com/terraform/cli/commands/validate), [Terragrunt](https://docs.terragrunt.com/getting-started/terminology/).
+
+## Revisão estática pré-provisionamento — achados iniciais
+
+A inspeção do ZIP atual confirmou os sete módulos instanciados e a arquitetura declarada. Não houve execução de Terraform, Checkov ou TFLint nesta revisão. Os pontos abaixo são observações do código, não resultados de scanners.
+
+| Prioridade | Evidência no código | Ação pendente |
+|---|---|---|
+| Antes do apply | `runtime/modules/eks/addons.tf`: agente e CNI precedem os nodes | Conferir se a API/provider espera estado ACTIVE sem nodes; evitar bloqueio de bootstrap. Confirmar versão EKS 1.36, add-ons e oferta EC2. |
+| Antes de instalar ESO | `runtime/modules/iam/main.tf`: policy external_secrets com `resources = ["*"]` | Restringir aos ARNs dos secrets necessários, preservando ações realmente usadas; conferir SDK e identidade. |
+| Antes do deploy | `runtime/modules/rds/credentials.tf`: versões de secrets contêm username, password, dbname, mas não endpoint | Definir composição de DATABASE_URL com endpoint do RDS, TLS e sincronização pelo ESO; executar scripts SQL de inicialização. |
+| Antes do apply | `runtime/modules/rds/main.tf` e `credentials.tf`: write-only e versão efêmera | Testar criação, reaplicação, falha parcial e substituição; alterações de senha não são atômicas. Não ler/exportar valor para state ou logs. |
+| Antes do apply | `bootstrap/main.tf`: apenas recurso bucket, sem versionamento/bloqueio público explícitos | Verificar configuração efetiva AWS; avaliar hardening sem mudanças automáticas. Bootstrap state local é exceção ao requisito remoto, documentar e avaliar conformidade final. |
+| Antes do deploy | `runtime/modules/elasticache/main.tf`: TLS obrigatório, sem autenticação adicional | Validar rediss://, certificado/CA e restrição de rede; avaliar risco de acesso por outros workloads. |
+| Qualidade | `runtime/modules/eks/main.tf`: tag do node group `Environment = "Persistent"` | Corrigir para Runtime em commit separado; não altera ciclo de vida. |
+| Qualidade | `runtime/modules/rds/verisons.tf`: nome digitado incorretamente; `runtime/modules/eks/backend.tf` vazio | Renomear para versions.tf e avaliar remoção do arquivo vazio; não são bloqueadores por si só. |
+| Segurança dos artefatos | ZIP contém states/backups e runtime/terraform.tfvars, apesar do .gitignore | Não compartilhar nem versionar esses arquivos; conferir `git ls-files` e histórico sem expor conteúdo. |
+
+Outros itens para revisão: logs/auditoria EKS, VPC Flow Logs, política de retenção ECR, proteção/backup de bancos e PITR, ausência de DLQ (decisão de escopo), isolamento entre workloads e custo/quotas. Não adicionar recursos ou suprimir checks sem justificar e discutir. Confirmar orçamento AWS atualizado e preço regional antes do apply; não há estimativa consolidada validada neste checkpoint.
+
+## Próximo passo exato
+
+Implementar workflow de CI IaC e configuração TFLint, começando por fmt/init sem backend/validate, lint e Checkov. Definir Gitleaks e formato de relatórios; confirmar versões e gates. Rodar CI, revisar achados e somente depois planejar apply completo autorizado. Não instalar Terragrunt. Não realizar refatorações ou adicionar infraestrutura por conta própria. Após apply validar AWS/Kubernetes, inicializar schemas, instalar controllers e GitOps, comprovar entrega, custos e destroy. Nenhuma imagem de teste ECR deve ser presumida disponível.
 
 ## Histórico de commits / marcos
 
@@ -65,9 +119,13 @@ Criar módulo `runtime/modules/sqs/` e integrar ao root. Nome `analytics-queue` 
 | Identidades | `feat(eks): implement pod identity associations` |
 | Outputs | `feat(eks): expose cluster and node group outputs` |
 | DynamoDB | `feat(dynamodb): implement analytics table with on-demand capacity` |
+| SQS | `feat(sqs): implement analytics standard queue` |
+| Secrets | `feat(secrets): provision persistent database secrets` (confirmado) |
+| RDS | `feat(rds): implement PostgreSQL instances with ephemeral credentials` |
+| ElastiCache | `feat(elasticache): implement Redis cache for evaluation service` |
 
 Mensagens registradas conforme conversa, não auditoria de git log. Não registrar hashes inventados.
 
 ## Base e limites deste checkpoint
 
-Foram consultados README/checkpoint anteriores da aplicação, ZIP IaC anterior à implementação do EKS e arquivos README/app.py/requirements do analytics. Alterações posteriores ao ZIP foram reconstruídas pelas declarações e confirmações da conversa. Não houve inspeção do HEAD atual nem execução de Terraform neste ambiente. Atualizar este arquivo ao encerrar cada sessão.
+Base atual: ZIP `togglemaster-iac-f3(2).zip` (código e documentação existentes), enunciado Fase 3 e resultados de CLI/plan/apply relatados na conversa. O histórico de CI da aplicação foi preservado dos documentos anteriores; não houve auditoria do HEAD do repositório de aplicação. Não houve execução de Terraform ou scanners nesta revisão. Nenhum arquivo Terraform foi alterado.

@@ -11,7 +11,7 @@ Na fase anterior, a aplicação ToggleMaster passou de uma estrutura monolítica
 
 A aplicação fornecida pelo desafio é composta por cinco serviços. Auth e Evaluation utilizam Go, enquanto Flag, Targeting e Analytics utilizam Python. Como o foco da atividade é DevOps e arquitetura de nuvem, procuramos preservar o código fornecido e concentrar as mudanças no processo de construção, na segurança dos containers, na infraestrutura e na entrega. Isso não significa ignorar os problemas identificados no código. Ao contrário, parte do trabalho consiste em tornar esses problemas visíveis por meio das ferramentas incorporadas à pipeline.
 
-Este documento registra o progresso até a implementação declarativa do DynamoDB. A entrega contínua e o provisionamento do ambiente runtime ainda não foram realizados; seus resultados serão incorporados após as próximas etapas.
+Este documento registra o progresso até a conclusão declarativa da infraestrutura principal e a criação dos Secrets persistentes. A entrega contínua e o provisionamento do ambiente runtime ainda não foram realizados; seus resultados serão incorporados após as próximas etapas.
 
 ## 2. Organização do projeto
 
@@ -57,7 +57,7 @@ A CI foi considerada funcional para o escopo implementado. Contudo, os jobs inde
 
 A infraestrutura foi dividida em três camadas Terraform: bootstrap, persistent e runtime. Essa organização surgiu principalmente da necessidade de preservar recursos utilizados durante o desenvolvimento sem manter todo o ambiente AWS provisionado continuamente.
 
-A camada bootstrap contém o bucket S3 utilizado para armazenar o Terraform state das outras camadas. O estado do próprio bootstrap permanece local e deve ser preservado de forma segura. A camada persistent contém os repositórios ECR e os recursos de identidade relacionados ao GitHub Actions. A camada runtime reúne os recursos necessários à execução da aplicação, que poderão ser criados e removidos conforme as atividades de laboratório.
+A camada bootstrap contém o bucket S3 utilizado para armazenar o Terraform state das outras camadas. O estado do próprio bootstrap permanece local e deve ser preservado de forma segura. A camada persistent contém os repositórios ECR, os recursos de identidade relacionados ao GitHub Actions e três Secrets de banco de dados, cujo provisionamento foi confirmado. A camada runtime reúne os recursos necessários à execução da aplicação, que poderão ser criados e removidos conforme as atividades de laboratório.
 
 Os estados de persistent e runtime são armazenados em chaves distintas no S3, com criptografia e locking por arquivo. Isso dispensa a utilização de uma tabela DynamoDB especificamente para locking. Durante a migração dos repositórios, foram realizadas as etapas de inicialização e validação das três camadas. O bucket e a camada persistent já estavam provisionados; o runtime permaneceu sem apply.
 
@@ -106,6 +106,40 @@ A cobrança On-Demand foi selecionada devido à utilização intermitente do amb
 
 A tabela foi integrada à camada runtime, com outputs para nome, ARN e identificador. A aplicação utiliza o nome da tabela por variável de ambiente e inicializa os clientes AWS pela cadeia padrão de credenciais do boto3, permitindo a futura integração com Pod Identity sem inserir credenciais permanentes no código.
 
+### 4.6. Mensageria com Amazon SQS
+
+A implementação da mensageria foi orientada pelo requisito explícito da terceira fase de criar uma fila SQS. A fila Standard `analytics-queue` conecta o Evaluation Service, produtor dos eventos, ao Analytics Service, responsável por consumi-los e persistir os dados no DynamoDB. O código do consumidor recebe lotes de até dez mensagens e utiliza long polling de vinte segundos. A configuração adotada considera essa característica, com visibility timeout de sessenta segundos, retenção de quatro dias e criptografia gerenciada pelo SQS.
+
+Durante a discussão técnica foi considerada a inclusão de uma Dead Letter Queue para mensagens que não pudessem ser processadas. Entretanto, a proposta foi descartada por não fazer parte do requisito da Fase 3 e por não haver necessidade funcional que justificasse sua implementação neste momento. Essa decisão reforçou a importância de utilizar o enunciado como referência de escopo. O processamento pode produzir registros duplicados caso uma mensagem seja recebida novamente após uma gravação bem-sucedida, pois a aplicação gera um UUID por processamento. A idempotência permanece uma limitação conhecida, sem alteração do código no escopo desta etapa.
+
+### 4.7. Gerenciamento de credenciais e Secrets Manager
+
+A escolha da estratégia de credenciais antecedeu a implementação do RDS. Em vez de utilizar senhas permanentes ou fazer com que o RDS controle diretamente o ciclo de vida do Secret, foram criados três recursos independentes no Secrets Manager, na camada persistent, com nomes previsíveis para Auth, Flag e Targeting. O provisionamento dessa camada adicionou três recursos, sem alterar ou destruir os anteriores, e a listagem da AWS confirmou a existência dos três Secrets. Nesta etapa, os recursos foram criados sem valores.
+
+A declaração do runtime recupera seus ARNs pelo estado remoto e gera senhas alfanuméricas de 32 caracteres com recursos efêmeros do provider Random. As credenciais são enviadas ao Secrets Manager por `secret_string_wo`; a versão armazenada é recuperada de forma efêmera e fornecida ao RDS por `password_wo`. A finalidade é evitar a persistência da senha em arquivos de estado e de planejamento, preservando a mesma credencial quando o banco precisar ser recriado isoladamente. A operação ainda deverá ser comprovada durante o apply e em eventuais falhas parciais. A versão corrente do Secret pode permanecer após a destruição do runtime, mas o banco associado não existirá; no próximo provisionamento espera-se gerar novas credenciais. Não foi implementada rotação automática, e a atualização do Secret e do banco não é atômica.
+
+A integração com External Secrets Operator ainda deverá compor a connection string a partir do endpoint e dos dados do Secret, respeitando a identidade de workload. A policy de leitura do operador ainda permite recursos amplos e deverá ser revisada antes da instalação. Não foram incluídas senhas no documento.
+
+### 4.8. Bancos relacionais com Amazon RDS
+
+O enunciado da Fase 3 determina três instâncias PostgreSQL. Foram declaradas instâncias independentes para os serviços Auth, Flag e Targeting, com bases `auth_db`, `flags_db` e `targeting_db`, respectivamente. Os serviços utilizam a variável DATABASE_URL, e os scripts de inicialização de schema deverão ser executados na fase de implantação. O Terraform não executará SQL diretamente.
+
+Antes de definir a classe e a versão, consultamos as opções disponíveis na AWS. A consulta confirmou PostgreSQL 16.16 com db.t4g.micro e armazenamento gp3 a partir de 20 GiB. A tentativa de filtrar classes elegíveis por uma função `unique()` não foi bem-sucedida, pois essa função não existe no JMESPath utilizado pela CLI; o atributo de elegibilidade retornou vazio. Por isso, a seleção não foi interpretada como garantia de gratuidade. As instâncias foram declaradas como Single-AZ, com 20 GiB criptografados cada, sem acesso público e com um subnet group privado compartilhado. A regra de entrada permite TCP 5432 a partir do security group associado ao EKS.
+
+Como o ambiente é temporário, não foram habilitados backups automáticos, proteção contra exclusão ou snapshot final. Também foi desabilitada a adesão automática ao suporte estendido pago. O uso inicial de usuários administrativos por aplicação é uma simplificação que precisa ser considerada na análise de segurança. Essas escolhas reduzem complexidade e custos de laboratório, mas não representam uma configuração recomendada para produção.
+
+### 4.9. Cache com Amazon ElastiCache
+
+O último módulo principal foi o Redis utilizado pelo Evaluation Service. Como o cliente da aplicação não exige sharding e o cache pode ser reconstruído, a configuração utiliza um replication group com apenas um node, sem réplicas ou failover. Foi selecionado Redis OSS 7.1, classe cache.t4g.micro e parameter group default.redis7. A consulta à AWS confirmou a versão; a tentativa de consultar ofertas de node por uma operação inexistente da CLI não confirmou disponibilidade da classe na conta.
+
+O cache foi declarado em subnets privadas, com acesso TCP 6379 restrito ao security group do EKS, criptografia em repouso e TLS obrigatório. A URL `rediss://` será consumida pela aplicação. Não foi introduzido token de autenticação adicional, o que representa uma simplificação de laboratório a ser avaliada. O funcionamento do cliente TLS e a conectividade ainda dependem da validação operacional.
+
+### 4.10. Qualidade e segurança da infraestrutura
+
+Com a conclusão dos módulos, foi identificada a necessidade de aplicar ao repositório de infraestrutura o mesmo princípio de verificação antecipada utilizado na aplicação. A proposta é criar uma CI independente, com formatação e validação nativas do Terraform, TFLint para análise de qualidade e Checkov para identificação de configurações inseguras. A detecção de segredos com Gitleaks também será considerada. O workflow ainda não foi implementado; os resultados serão registrados após sua execução. A intenção é produzir evidências e distinguir falhas de ferramenta de achados reais, sem mascarar riscos para alcançar uma execução verde. As verificações serão executadas sem credenciais AWS e sem apply automatizado.
+
+Terragrunt foi considerado, mas não será adotado neste momento. A estrutura existente de roots e módulos Terraform permite administrar os ciclos de vida do projeto sem acrescentar uma ferramenta de orquestração que não é exigida pelo enunciado. A revisão preliminar do código identificou pontos a avaliar, entre eles a abrangência da policy do External Secrets Operator, a ordem de inicialização dos add-ons EKS, a proteção do bucket de state, as configurações de disponibilidade e recuperação e a consistência das credenciais. Não se trata ainda de resultados de um scanner ou de testes operacionais.
+
 ## 5. Arquitetura prevista para execução
 
 ```mermaid
@@ -125,11 +159,11 @@ flowchart TD
   EV -.-> Q[SQS analytics-queue]
   Q -.-> AN
   AN -.-> D[DynamoDB ToggleMasterAnalytics]
-  SM[Secrets Manager - previsto] -.-> K
+  SM[Secrets Manager - provisionado] -.-> K
   CD[Argo CD - previsto] -.-> K
 ```
 
-O diagrama representa a arquitetura pretendida, não um ambiente em execução. O EKS e DynamoDB estão declarados, enquanto ALB, SQS, RDS, Redis, Secrets Manager e GitOps ainda dependem das próximas etapas. A proposta é manter os serviços Kubernetes stateless, utilizando os serviços gerenciados para persistência. O KEDA será utilizado para escalonamento do Analytics Service com base na fila.
+O diagrama representa a arquitetura pretendida, não um ambiente em execução. Os sete módulos principais do runtime estão declarados e os Secrets persistentes foram provisionados. ALB, controllers, aplicações e GitOps ainda dependem de implantação. A proposta é manter os serviços Kubernetes stateless, utilizando os serviços gerenciados para persistência. O KEDA será utilizado para escalonamento do Analytics Service com base na fila.
 
 ## 6. Validação incremental e evidências
 
@@ -144,14 +178,17 @@ As etapas foram acompanhadas por Terraform fmt, init quando necessário, validat
 | Pod Identity | 48 |
 | Outputs EKS | 48 |
 | DynamoDB | 49 esperadas; validação sem erros relatada |
+| SQS | 50 |
+| RDS + versões de Secrets | 58 confirmadas |
+| ElastiCache | 61 confirmadas |
 
-Esses resultados demonstram o avanço das declarações Terraform, e não a criação efetiva dos recursos. Os testes de provisionamento, registro dos nodes, funcionamento dos add-ons, conectividade, autenticação e entrega permanecem pendentes. As evidências de execução serão incorporadas após essas atividades.
+O plan final do runtime apresentou 61 adições, nenhuma alteração e nenhuma destruição. Em separado, o apply do persistent confirmou três novos Secrets, sem alterações ou destruições. Os resultados do runtime demonstram o avanço das declarações Terraform, e não a criação efetiva dos recursos. Os testes de provisionamento, registro dos nodes, funcionamento dos add-ons, conectividade, autenticação e entrega permanecem pendentes. As evidências de execução serão incorporadas após essas atividades.
 
 ## 7. Próximas etapas e conclusão parcial
 
-O próximo módulo será o SQS, que conecta Evaluation e Analytics. Em seguida, serão implementados os bancos PostgreSQL, o Redis e o gerenciamento de secrets. Após a conclusão das declarações, será possível realizar o provisionamento controlado do runtime, validar os componentes e avançar para Helm, Argo CD, controllers e GitOps. As estimativas de custos e os resultados de execução serão revisados com base nos recursos realmente utilizados.
+A próxima etapa consiste na implementação das verificações de qualidade e segurança do IaC, seguida da revisão dos achados e do planejamento do primeiro provisionamento completo do runtime. Após a criação dos recursos, serão validados o cluster, a rede, as identidades, os bancos e o cache. Em seguida, serão tratados os schemas, Helm, Argo CD, controllers, GitOps e a atualização automática das imagens. A estimativa AWS e o relatório de custos exigidos pelo enunciado deverão ser consolidados antes da entrega. Também será necessário comprovar o ciclo de destruição e a entrega de ponta a ponta.
 
 Até este momento, o trabalho permitiu estabelecer uma CI funcional, validar a integração com ECR e construir de forma incremental a base de infraestrutura necessária ao ambiente Kubernetes. A implementação também evidenciou limitações importantes da aplicação e do processo de segurança, que devem permanecer visíveis durante a evolução do projeto. A conclusão definitiva ficará condicionada à validação do ambiente provisionado e à demonstração da entrega de ponta a ponta.
 
 ---
-**Nota de elaboração (remover ou atualizar na versão final):** Texto inicial fundamentado nos README/checkpoint anteriores, ZIP IaC anterior ao EKS, arquivos do analytics e confirmações de implementação na conversa. Não foi auditado o HEAD atual nem executado Terraform nesta sessão de documentação. Não foram inseridos resultados de apply, capturas ou custos não confirmados. Referências oficiais, evidências e exigências específicas do enunciado deverão ser complementadas na versão final.
+**Nota de elaboração (remover ou atualizar na versão final):** Revisão baseada no ZIP atualizado do IaC, nos resultados relatados de CLI/Terraform e no enunciado da Fase 3. O histórico da CI da aplicação foi preservado do documento anterior. Não houve execução de scanners, auditoria do HEAD ou provisionamento do runtime nesta revisão. Evidências de execução, estimativa de custos, nomes dos participantes e links de vídeo/documentação deverão ser complementados.

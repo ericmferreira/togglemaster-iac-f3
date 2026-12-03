@@ -21,7 +21,7 @@ Um repositório privado para cada microserviço:
 -   `togglemaster-evaluation-service`
 -   `togglemaster-analytics-service`
 
-A configuração planejada utiliza:
+A configuração provisionada utiliza:
 
 -   Tags de imagem imutáveis (`IMMUTABLE`).
 -   Verificação de vulnerabilidades no envio (`scan_on_push`).
@@ -30,24 +30,17 @@ A configuração planejada utiliza:
 As imagens devem ser identificadas por tags vinculadas ao commit,
 evitando depender da tag `latest`.
 
+### Identidade GitHub Actions
+
+OIDC e role `ToggleMaster-GitHubActions-ECR-Publisher`, com confiança restrita à main do repositório de aplicação e permissões de publicação nos cinco ECRs. Push testado; imagens de teste removidas.
+
 ### AWS Secrets Manager
 
-Armazenará os secrets necessários à execução das aplicações e/ou
-integração da infraestrutura.
-
-A lista de secrets, seus nomes, valores e políticas de acesso deve ser
-documentada quando for definida. Não colocar valores secretos em
-arquivos Terraform versionados, outputs ou documentação.
+Três Secrets independentes, provisionados em 03/12/2026 (`3 added, 0 changed, 0 destroyed`): `togglemaster/database/auth`, `togglemaster/database/flag` e `togglemaster/database/targeting`. Outputs `database_secret_arns` e `database_secret_names`. A camada persistent gerencia os containers, enquanto o runtime gerencia versões e credenciais efêmeras. Não gravar valores em outputs ou código. Custo de referência anterior US$ 1,20/mês para três Secrets, sem chamadas API; confirmar preços na estimativa final. `recovery_window_in_days = 0` é decisão de laboratório; exclusão definitiva assíncrona quando persistent for destruído.
 
 ## State
 
-O state deste diretório é **local**.
-
-Ele é independente do state do Bootstrap e do Runtime. Preserve o
-arquivo `terraform.tfstate` local em local seguro e fora do controle de
-versão.
-
-Este diretório não utiliza o bucket S3 de Terraform State como backend.
+Backend remoto S3 `togglemaster-terraform-state-rm375819`, chave `persistent/terraform.tfstate`, região `us-east-2`, `encrypt = true`, `use_lockfile = true`. O state é independente de bootstrap e runtime. Não versionar state ou backups locais remanescentes da migração.
 
 ## Pré-requisitos
 

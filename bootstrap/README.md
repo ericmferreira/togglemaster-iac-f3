@@ -3,14 +3,14 @@
 ## Objetivo
 
 Este diretório provisiona o bucket Amazon S3 que será utilizado como
-backend remoto do Terraform **Runtime**.
+backend remoto do Terraform **Persistent e Runtime**.
 
 O Bootstrap cria a dependência necessária ao state remoto. Ele não
 provisiona rede, cluster Kubernetes ou recursos de aplicação.
 
 ## Recursos gerenciados
 
--   Bucket S3 para armazenar o state do Runtime.
+-   Bucket S3 `togglemaster-terraform-state-rm375819` para armazenar os states do Persistent e Runtime.
 
 O bucket deve permanecer privado. O acesso é feito pela API da AWS,
 utilizando credenciais e permissões IAM configuradas no ambiente de
@@ -25,8 +25,7 @@ Mantenha o arquivo `terraform.tfstate` gerado localmente em local seguro
 e fora do controle de versão. Não o exclua: ele contém o vínculo entre a
 configuração e o bucket gerenciado.
 
-O state do Runtime será armazenado no bucket criado aqui, em uma chave
-separada.
+Persistent e Runtime utilizam chaves separadas no bucket: `persistent/terraform.tfstate` e `runtime/terraform.tfstate`, com encrypt e use_lockfile. O state local do Bootstrap é uma exceção ao requisito remoto que precisa ser documentada e avaliada na entrega.
 
 ## Pré-requisitos
 
@@ -78,16 +77,16 @@ terraform output
 -   Não versionar `terraform.tfstate`, arquivos de backup de state ou
     conteúdo sensível.
 
-> **Atenção:** o bucket não deve ser destruído enquanto o Runtime
+> **Atenção:** o bucket não deve ser destruído enquanto Persistent ou Runtime
 > depender dele para armazenar seu state.
 
 ## Ciclo de vida e dependências
 
 O Bootstrap deve ser executado antes da primeira inicialização do
-backend remoto do Runtime.
+backend remoto de Persistent e Runtime.
 
 Para remover o bucket no encerramento do projeto, primeiro destrua a
-infraestrutura Runtime e trate o state remoto conforme o procedimento de
+infraestrutura Runtime, depois Persistent, e trate os states remotos conforme o procedimento de
 teardown. Só então remova o bucket e o state local do Bootstrap, de
 forma controlada.
 
@@ -95,3 +94,7 @@ forma controlada.
 
 Este diretório não gerencia VPC, subnets, Internet Gateway, EKS, node
 groups, RDS, ElastiCache, DynamoDB, SQS, ECR ou Secrets Manager.
+
+## Situação atual (03/12/2026)
+
+Bucket provisionado. O código declara somente o bucket; versionamento, criptografia e bloqueio público explícitos não estão declarados como recursos Terraform. Conferir configuração efetiva na AWS e avaliar hardening. Não compartilhar state local ou backups. CI IaC planejada, ainda não implementada.
