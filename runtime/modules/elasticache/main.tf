@@ -34,6 +34,7 @@ resource "aws_security_group" "main" {
 resource "aws_elasticache_replication_group" "main" {
   #checkov:skip=CKV_AWS_191:Encryption at rest is enabled using the default AWS-managed encryption key.
   #checkov:skip=CKV2_AWS_50:Single-node deployment intentionally selected to minimize costs in the temporary academic environment.
+  #checkov:skip=CKV_AWS_31:Redis authentication is configured using auth_token_wo and TLS is enforced. Write-only credentials prevent token persistence in Terraform state.
   replication_group_id = "${var.name_prefix}-redis"
   description          = "Redis cache for Evaluation Service"
 
