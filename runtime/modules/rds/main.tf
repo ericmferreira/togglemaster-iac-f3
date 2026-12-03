@@ -32,6 +32,14 @@ resource "aws_security_group" "main" {
 # RDS POSTGRESQL INSTANCES
 
 resource "aws_db_instance" "database" {
+  #checkov:skip=CKV_AWS_118:Enhanced Monitoring omitted to limit monitoring costs in the temporary academic environment.
+  #checkov:skip=CKV_AWS_157:Single-AZ deployment intentionally selected to minimize infrastructure costs.
+  #checkov:skip=CKV_AWS_161:Database authentication uses credentials managed through AWS Secrets Manager.
+  #checkov:skip=CKV_AWS_293:Deletion protection disabled to support controlled infrastructure teardown.
+  #checkov:skip=CKV_AWS_133:Automated backups disabled because the academic environment contains disposable data.
+  #checkov:skip=CKV_AWS_353:Performance Insights omitted to limit monitoring overhead in the academic environment.
+  #checkov:skip=CKV2_AWS_30:Full SQL query logging omitted to limit log volume and avoid exposing sensitive query data.
+
   for_each = var.databases
 
   identifier = each.value.identifier
@@ -69,7 +77,18 @@ resource "aws_db_instance" "database" {
   skip_final_snapshot        = true
   apply_immediately          = true
 
+  copy_tags_to_snapshot = true
+
+  enabled_cloudwatch_logs_exports = [
+    "postgresql",
+    "upgrade"
+  ]
+
   engine_lifecycle_support = "open-source-rds-extended-support-disabled"
+
+  depends_on = [
+    aws_cloudwatch_log_group.database
+  ]
 
   tags = {
     Name    = each.value.identifier
