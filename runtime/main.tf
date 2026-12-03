@@ -63,3 +63,25 @@ module "sqs" {
   message_retention_seconds  = var.sqs_message_retention_seconds
   receive_wait_time_seconds  = var.sqs_receive_wait_time_seconds
 }
+
+module "rds" {
+  source = "./modules/rds"
+
+  # NETWORKING
+  name_prefix                   = var.rds_name_prefix
+  vpc_id                        = module.network.vpc_id
+  private_subnet_ids            = module.network.private_subnet_ids
+  eks_cluster_security_group_id = module.eks.cluster_security_group_id
+
+  # RDS CONFIGURATION
+  engine_version    = var.rds_engine_version
+  instance_class    = var.rds_instance_class
+  allocated_storage = var.rds_allocated_storage
+  storage_type      = var.rds_storage_type
+
+  # DATABASE CONFIGURATION
+  databases = var.rds_databases
+
+  # SECRETS MANAGER
+  database_secret_arns = data.terraform_remote_state.persistent.outputs.database_secret_arns
+}

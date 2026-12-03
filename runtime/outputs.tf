@@ -70,3 +70,35 @@ output "sqs_queue_arn" {
   description = "ARN da fila SQS"
   value       = module.sqs.queue_arn
 }
+
+# RDS POSTGRESQL
+
+output "rds_database_endpoints" {
+  description = "Endpoints das instâncias RDS"
+  value       = module.rds.database_endpoints
+}
+
+output "rds_database_addresses" {
+  description = "Endereços DNS das instâncias RDS"
+  value       = module.rds.database_addresses
+}
+
+output "rds_database_names" {
+  description = "Nomes das bases PostgreSQL"
+  value       = module.rds.database_names
+}
+
+output "rds_database_arns" {
+  description = "ARNs das instâncias RDS"
+  value       = module.rds.database_arns
+}
+
+output "rds_security_group_id" {
+  description = "ID do Security Group do RDS"
+  value       = module.rds.security_group_id
+}
+
+output "rds_subnet_group_name" {
+  description = "Nome do DB Subnet Group"
+  value       = module.rds.subnet_group_name
+}

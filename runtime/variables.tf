@@ -180,3 +180,69 @@ variable "sqs_receive_wait_time_seconds" {
   type        = number
   default     = 20
 }
+
+# RDS POSTGRESQL
+
+variable "rds_name_prefix" {
+  description = "Prefixo dos recursos RDS"
+  type        = string
+  default     = "togglemaster"
+}
+
+variable "rds_engine_version" {
+  description = "Versão do PostgreSQL"
+  type        = string
+  default     = "16.16"
+}
+
+variable "rds_instance_class" {
+  description = "Classe das instâncias RDS"
+  type        = string
+  default     = "db.t4g.micro"
+}
+
+variable "rds_allocated_storage" {
+  description = "Armazenamento por instância em GiB"
+  type        = number
+  default     = 20
+}
+
+variable "rds_storage_type" {
+  description = "Tipo de armazenamento do RDS"
+  type        = string
+  default     = "gp3"
+}
+
+variable "rds_databases" {
+  description = "Configuração dos bancos PostgreSQL"
+
+  type = map(object({
+    identifier          = string
+    db_name             = string
+    username            = string
+    credentials_version = number
+  }))
+
+  default = {
+    auth = {
+      identifier          = "togglemaster-auth-db"
+      db_name             = "auth_db"
+      username            = "auth_admin"
+      credentials_version = 1
+    }
+
+    flag = {
+      identifier          = "togglemaster-flag-db"
+      db_name             = "flags_db"
+      username            = "flag_admin"
+      credentials_version = 1
+    }
+
+    targeting = {
+      identifier          = "togglemaster-targeting-db"
+      db_name             = "targeting_db"
+      username            = "targeting_admin"
+      credentials_version = 1
+    }
+  }
+}
