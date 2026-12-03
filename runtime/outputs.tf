@@ -102,3 +102,40 @@ output "rds_subnet_group_name" {
   description = "Nome do DB Subnet Group"
   value       = module.rds.subnet_group_name
 }
+
+# ELASTICACHE REDIS
+
+output "elasticache_replication_group_id" {
+  description = "Identificador do ElastiCache Redis"
+  value       = module.elasticache.replication_group_id
+}
+
+output "elasticache_replication_group_arn" {
+  description = "ARN do ElastiCache Redis"
+  value       = module.elasticache.replication_group_arn
+}
+
+output "elasticache_primary_endpoint_address" {
+  description = "Endpoint primário do Redis"
+  value       = module.elasticache.primary_endpoint_address
+}
+
+output "elasticache_port" {
+  description = "Porta utilizada pelo Redis"
+  value       = module.elasticache.port
+}
+
+output "elasticache_redis_url" {
+  description = "URL de conexão TLS com o Redis"
+  value       = module.elasticache.redis_url
+}
+
+output "elasticache_security_group_id" {
+  description = "ID do Security Group do ElastiCache"
+  value       = module.elasticache.security_group_id
+}
+
+output "elasticache_subnet_group_name" {
+  description = "Nome do ElastiCache Subnet Group"
+  value       = module.elasticache.subnet_group_name
+}

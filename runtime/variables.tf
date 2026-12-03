@@ -246,3 +246,35 @@ variable "rds_databases" {
     }
   }
 }
+
+# ELASTICACHE REDIS
+
+variable "elasticache_name_prefix" {
+  description = "Prefixo dos recursos ElastiCache"
+  type        = string
+  default     = "togglemaster"
+}
+
+variable "elasticache_engine_version" {
+  description = "Versão do Redis"
+  type        = string
+  default     = "7.1"
+}
+
+variable "elasticache_node_type" {
+  description = "Classe do node ElastiCache"
+  type        = string
+  default     = "cache.t4g.micro"
+}
+
+variable "elasticache_parameter_group_name" {
+  description = "Parameter Group utilizado pelo Redis"
+  type        = string
+  default     = "default.redis7"
+}
+
+variable "elasticache_port" {
+  description = "Porta utilizada pelo Redis"
+  type        = number
+  default     = 6379
+}

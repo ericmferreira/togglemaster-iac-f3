@@ -85,3 +85,19 @@ module "rds" {
   # SECRETS MANAGER
   database_secret_arns = data.terraform_remote_state.persistent.outputs.database_secret_arns
 }
+
+module "elasticache" {
+  source = "./modules/elasticache"
+
+  # NETWORKING
+  name_prefix                   = var.elasticache_name_prefix
+  vpc_id                        = module.network.vpc_id
+  private_subnet_ids            = module.network.private_subnet_ids
+  eks_cluster_security_group_id = module.eks.cluster_security_group_id
+
+  # ELASTICACHE CONFIGURATION
+  engine_version       = var.elasticache_engine_version
+  node_type            = var.elasticache_node_type
+  parameter_group_name = var.elasticache_parameter_group_name
+  port                 = var.elasticache_port
+}
