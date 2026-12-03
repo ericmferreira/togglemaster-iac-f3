@@ -1,0 +1,38 @@
+# EKS CONTROL PLANE
+
+output "eks_cluster_name" {
+  description = "Nome do cluster EKS"
+  value       = module.eks.cluster_name
+}
+
+output "eks_cluster_arn" {
+  description = "ARN do cluster EKS"
+  value       = module.eks.cluster_arn
+}
+
+output "eks_cluster_endpoint" {
+  description = "Endpoint da API do Kubernetes"
+  value       = module.eks.cluster_endpoint
+}
+
+output "eks_cluster_version" {
+  description = "Versão do Kubernetes"
+  value       = module.eks.cluster_version
+}
+
+output "eks_cluster_security_group_id" {
+  description = "ID do Security Group do cluster EKS"
+  value       = module.eks.cluster_security_group_id
+}
+
+# EKS MANAGED NODE GROUP
+
+output "eks_node_group_name" {
+  description = "Nome do Managed Node Group"
+  value       = module.eks.node_group_name
+}
+
+output "eks_node_group_arn" {
+  description = "ARN do Managed Node Group"
+  value       = module.eks.node_group_arn
+}
