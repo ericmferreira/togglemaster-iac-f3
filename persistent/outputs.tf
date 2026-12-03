@@ -11,3 +11,23 @@ output "github_actions_ecr_publisher_role_arn" {
 
   value = aws_iam_role.github_actions_ecr_publisher.arn
 }
+
+# SECRETS MANAGER
+
+output "database_secret_arns" {
+  description = "ARNs dos Secrets dos bancos PostgreSQL"
+
+  value = {
+    for key, secret in aws_secretsmanager_secret.database :
+    key => secret.arn
+  }
+}
+
+output "database_secret_names" {
+  description = "Nomes dos Secrets dos bancos PostgreSQL"
+
+  value = {
+    for key, secret in aws_secretsmanager_secret.database :
+    key => secret.name
+  }
+}

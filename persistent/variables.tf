@@ -22,3 +22,31 @@ variable "ecr_repositories" {
     "analytics-service"
   ]
 }
+
+# SECRETS MANAGER
+
+variable "database_secrets" {
+  description = "Secrets utilizados pelos bancos PostgreSQL"
+
+  type = map(object({
+    name        = string
+    description = string
+  }))
+
+  default = {
+    auth = {
+      name        = "togglemaster/database/auth"
+      description = "Credenciais PostgreSQL do Auth Service"
+    }
+
+    flag = {
+      name        = "togglemaster/database/flag"
+      description = "Credenciais PostgreSQL do Flag Service"
+    }
+
+    targeting = {
+      name        = "togglemaster/database/targeting"
+      description = "Credenciais PostgreSQL do Targeting Service"
+    }
+  }
+}
