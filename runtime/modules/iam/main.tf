@@ -140,9 +140,7 @@ data "aws_iam_policy_document" "external_secrets" {
       "secretsmanager:ListSecretVersionIds"
     ]
 
-    resources = [
-      "*"
-    ]
+    resources = values(var.database_secret_arns)
   }
 }
 

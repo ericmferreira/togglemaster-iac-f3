@@ -7,6 +7,8 @@ module "network" {
 
 module "iam" {
   source = "./modules/iam"
+
+  database_secret_arns = data.terraform_remote_state.persistent.outputs.database_secret_arns
 }
 
 module "eks" {
