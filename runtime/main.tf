@@ -31,6 +31,13 @@ module "eks" {
   # MANAGED ADD-ONS
   vpc_cni_role_arn = module.iam.vpc_cni_role_arn
 
+  # POD IDENTITY ASSOCIATIONS
+  external_secrets_role_arn             = module.iam.external_secrets_role_arn
+  aws_load_balancer_controller_role_arn = module.iam.aws_load_balancer_controller_role_arn
+  evaluation_service_role_arn           = module.iam.evaluation_service_role_arn
+  analytics_service_role_arn            = module.iam.analytics_service_role_arn
+  keda_operator_role_arn                = module.iam.keda_operator_role_arn
+
   depends_on = [
     module.network,
     module.iam

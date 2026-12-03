@@ -66,3 +66,30 @@ variable "vpc_cni_role_arn" {
   description = "ARN da IAM Role utilizada pelo Amazon VPC CNI"
   type        = string
 }
+
+# EKS POD IDENTITY ASSOCIATIONS
+
+variable "external_secrets_role_arn" {
+  description = "ARN da IAM Role do External Secrets Operator"
+  type        = string
+}
+
+variable "aws_load_balancer_controller_role_arn" {
+  description = "ARN da IAM Role do AWS Load Balancer Controller"
+  type        = string
+}
+
+variable "evaluation_service_role_arn" {
+  description = "ARN da IAM Role do Evaluation Service"
+  type        = string
+}
+
+variable "analytics_service_role_arn" {
+  description = "ARN da IAM Role do Analytics Service"
+  type        = string
+}
+
+variable "keda_operator_role_arn" {
+  description = "ARN da IAM Role do KEDA Operator"
+  type        = string
+}
