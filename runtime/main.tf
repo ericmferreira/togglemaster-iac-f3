@@ -43,3 +43,14 @@ module "eks" {
     module.iam
   ]
 }
+
+module "dynamodb" {
+  source = "./modules/dynamodb"
+
+  table_name                     = var.dynamodb_table_name
+  billing_mode                   = var.dynamodb_billing_mode
+  partition_key                  = var.dynamodb_partition_key
+  partition_key_type             = var.dynamodb_partition_key_type
+  deletion_protection_enabled    = var.dynamodb_deletion_protection_enabled
+  point_in_time_recovery_enabled = var.dynamodb_point_in_time_recovery_enabled
+}

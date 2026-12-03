@@ -36,3 +36,20 @@ output "eks_node_group_arn" {
   description = "ARN do Managed Node Group"
   value       = module.eks.node_group_arn
 }
+
+# DYNAMODB
+
+output "dynamodb_table_name" {
+  description = "Nome da tabela DynamoDB do Analytics Service"
+  value       = module.dynamodb.table_name
+}
+
+output "dynamodb_table_arn" {
+  description = "ARN da tabela DynamoDB do Analytics Service"
+  value       = module.dynamodb.table_arn
+}
+
+output "dynamodb_table_id" {
+  description = "Identificador da tabela DynamoDB"
+  value       = module.dynamodb.table_id
+}

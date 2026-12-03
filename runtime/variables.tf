@@ -116,3 +116,41 @@ variable "eks_node_max_size" {
   type        = number
   default     = 3
 }
+
+# DYNAMODB
+
+variable "dynamodb_table_name" {
+  description = "Nome da tabela DynamoDB do Analytics Service"
+  type        = string
+  default     = "ToggleMasterAnalytics"
+}
+
+variable "dynamodb_billing_mode" {
+  description = "Modelo de cobrança do DynamoDB"
+  type        = string
+  default     = "PAY_PER_REQUEST"
+}
+
+variable "dynamodb_partition_key" {
+  description = "Chave de particionamento da tabela"
+  type        = string
+  default     = "event_id"
+}
+
+variable "dynamodb_partition_key_type" {
+  description = "Tipo da chave de particionamento"
+  type        = string
+  default     = "S"
+}
+
+variable "dynamodb_deletion_protection_enabled" {
+  description = "Proteção contra exclusão da tabela"
+  type        = bool
+  default     = false
+}
+
+variable "dynamodb_point_in_time_recovery_enabled" {
+  description = "Recuperação point-in-time da tabela"
+  type        = bool
+  default     = false
+}
