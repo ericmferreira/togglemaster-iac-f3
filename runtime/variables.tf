@@ -60,3 +60,21 @@ variable "subnets" {
     }
   }
 }
+
+# EKS
+variable "eks_cluster_name" {
+  description = "Nome do cluster EKS"
+  type        = string
+  default     = "togglemaster-eks"
+}
+
+variable "eks_cluster_version" {
+  description = "Versão do Kubernetes utilizada pelo EKS"
+  type        = string
+  default     = "1.36"
+}
+
+variable "eks_public_access_cidrs" {
+  description = "CIDRs autorizados a acessar a API pública do EKS"
+  type        = list(string)
+}
