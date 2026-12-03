@@ -27,7 +27,7 @@ variable "public_access_cidrs" {
       length(var.public_access_cidrs) > 0 &&
       alltrue([
         for cidr in var.public_access_cidrs :
-        can(cidrhost(cidr, 0)) && endswith(cidr, "/32")
+        try(cidrnetmask(cidr) == "255.255.255.255", false)
       ])
     )
 

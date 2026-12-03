@@ -2,6 +2,7 @@ resource "aws_eks_cluster" "main" {
   #checkov:skip=CKV_AWS_39:Public endpoint required for remote administration and restricted to authorized IPv4 addresses.
   #checkov:skip=CKV_AWS_58:EKS Kubernetes 1.28 and later provides default envelope encryption using an AWS-owned KMS key.
   #checkov:skip=CKV_AWS_339:Kubernetes 1.36 is confirmed by the AWS EKS API to be under standard support until August 2027.
+  #checkov:skip=CKV_AWS_38:Terraform input validation restricts public endpoint access to valid IPv4 /32 CIDRs.
   name     = var.cluster_name
   version  = var.cluster_version
   role_arn = var.cluster_role_arn
