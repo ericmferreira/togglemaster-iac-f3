@@ -31,3 +31,13 @@ output "database_secret_names" {
     key => secret.name
   }
 }
+
+output "redis_secret_arn" {
+  description = "ARN do Secret utilizado pelo ElastiCache Redis"
+  value       = aws_secretsmanager_secret.redis.arn
+}
+
+output "redis_secret_name" {
+  description = "Nome do Secret utilizado pelo ElastiCache Redis"
+  value       = aws_secretsmanager_secret.redis.name
+}
