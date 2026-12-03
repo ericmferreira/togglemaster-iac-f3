@@ -1,4 +1,6 @@
 resource "aws_dynamodb_table" "main" {
+  #checkov:skip=CKV_AWS_28:Point-in-time recovery is not required for disposable analytics data in the temporary academic environment.
+  #checkov:skip=CKV_AWS_119:DynamoDB provides default AES-256 encryption at rest using an AWS-owned key.
   name         = var.table_name
   billing_mode = var.billing_mode
   hash_key     = var.partition_key
