@@ -59,3 +59,10 @@ variable "node_max_size" {
   description = "Quantidade máxima de worker nodes"
   type        = number
 }
+
+# EKS MANAGED ADD-ONS
+
+variable "vpc_cni_role_arn" {
+  description = "ARN da IAM Role utilizada pelo Amazon VPC CNI"
+  type        = string
+}

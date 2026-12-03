@@ -28,6 +28,9 @@ module "eks" {
   node_desired_size   = var.eks_node_desired_size
   node_max_size       = var.eks_node_max_size
 
+  # MANAGED ADD-ONS
+  vpc_cni_role_arn = module.iam.vpc_cni_role_arn
+
   depends_on = [
     module.network,
     module.iam

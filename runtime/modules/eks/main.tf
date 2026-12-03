@@ -49,6 +49,13 @@ resource "aws_eks_node_group" "main" {
   }
 
   tags = {
-    Name = "${var.cluster_name}-workers"
+    Name        = "${var.cluster_name}-workers"
+    Project     = "ToggleMaster-Fase3"
+    Environment = "Persistent"
   }
+
+  depends_on = [
+    aws_eks_addon.pod_identity_agent,
+    aws_eks_addon.vpc_cni
+  ]
 }
