@@ -49,9 +49,7 @@ resource "aws_eks_node_group" "main" {
   }
 
   tags = {
-    Name        = "${var.cluster_name}-workers"
-    Project     = "ToggleMaster-Fase3"
-    Environment = "Persistent"
+    Name = "${var.cluster_name}-workers"
   }
 
   depends_on = [
