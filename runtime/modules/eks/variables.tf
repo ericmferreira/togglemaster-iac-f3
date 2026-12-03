@@ -21,6 +21,18 @@ variable "private_subnet_ids" {
 variable "public_access_cidrs" {
   description = "CIDRs autorizados a acessar o endpoint público do EKS"
   type        = list(string)
+
+  validation {
+    condition = (
+      length(var.public_access_cidrs) > 0 &&
+      alltrue([
+        for cidr in var.public_access_cidrs :
+        can(cidrhost(cidr, 0)) && endswith(cidr, "/32")
+      ])
+    )
+
+    error_message = "Only valid IPv4 /32 CIDRs are allowed."
+  }
 }
 
 # MANAGED NODE GROUP

@@ -1,9 +1,20 @@
 resource "aws_eks_cluster" "main" {
+  #checkov:skip=CKV_AWS_39:Public endpoint required for remote administration and restricted to authorized IPv4 addresses.
+  #checkov:skip=CKV_AWS_58:EKS Kubernetes 1.28 and later provides default envelope encryption using an AWS-owned KMS key.
+  #checkov:skip=CKV_AWS_339:Kubernetes 1.36 is confirmed by the AWS EKS API to be under standard support until August 2027.
   name     = var.cluster_name
   version  = var.cluster_version
   role_arn = var.cluster_role_arn
 
   bootstrap_self_managed_addons = false
+
+  enabled_cluster_log_types = [
+    "api",
+    "audit",
+    "authenticator",
+    "controllerManager",
+    "scheduler"
+  ]
 
   vpc_config {
     subnet_ids              = var.private_subnet_ids
@@ -20,6 +31,10 @@ resource "aws_eks_cluster" "main" {
   upgrade_policy {
     support_type = "STANDARD"
   }
+
+  depends_on = [
+    aws_cloudwatch_log_group.eks
+  ]
 
   tags = {
     Name = var.cluster_name
