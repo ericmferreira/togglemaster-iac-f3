@@ -53,3 +53,20 @@ output "dynamodb_table_id" {
   description = "Identificador da tabela DynamoDB"
   value       = module.dynamodb.table_id
 }
+
+# SQS
+
+output "sqs_queue_name" {
+  description = "Nome da fila SQS"
+  value       = module.sqs.queue_name
+}
+
+output "sqs_queue_url" {
+  description = "URL da fila SQS"
+  value       = module.sqs.queue_url
+}
+
+output "sqs_queue_arn" {
+  description = "ARN da fila SQS"
+  value       = module.sqs.queue_arn
+}

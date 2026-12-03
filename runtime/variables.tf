@@ -154,3 +154,29 @@ variable "dynamodb_point_in_time_recovery_enabled" {
   type        = bool
   default     = false
 }
+
+# SQS
+
+variable "sqs_queue_name" {
+  description = "Nome da fila SQS do Analytics Service"
+  type        = string
+  default     = "analytics-queue"
+}
+
+variable "sqs_visibility_timeout_seconds" {
+  description = "Tempo de invisibilidade das mensagens"
+  type        = number
+  default     = 60
+}
+
+variable "sqs_message_retention_seconds" {
+  description = "Tempo de retenção das mensagens"
+  type        = number
+  default     = 345600
+}
+
+variable "sqs_receive_wait_time_seconds" {
+  description = "Tempo de espera para recebimento de mensagens"
+  type        = number
+  default     = 20
+}

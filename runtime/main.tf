@@ -54,3 +54,12 @@ module "dynamodb" {
   deletion_protection_enabled    = var.dynamodb_deletion_protection_enabled
   point_in_time_recovery_enabled = var.dynamodb_point_in_time_recovery_enabled
 }
+
+module "sqs" {
+  source = "./modules/sqs"
+
+  queue_name                 = var.sqs_queue_name
+  visibility_timeout_seconds = var.sqs_visibility_timeout_seconds
+  message_retention_seconds  = var.sqs_message_retention_seconds
+  receive_wait_time_seconds  = var.sqs_receive_wait_time_seconds
+}
