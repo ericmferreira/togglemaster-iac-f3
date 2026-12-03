@@ -1,6 +1,6 @@
 # ToggleMaster — Infraestrutura como Código | Fase 3
 
-**Atualização:** 03/12/2026 — implementação declarativa completa; 61 adições no plan. Runtime ainda não provisionado.
+**Atualização:** 03/12/2026 — implementação declarativa completa; 61 adições confirmadas antes do hardening; 63 esperadas após Network/EKS. Runtime ainda não provisionado.
 
 Este repositório contém a infraestrutura AWS utilizada na Fase 3 do Tech Challenge da Pós-Tech em DevOps & Cloud Architecture. A aplicação e os workflows de CI estão no repositório `togglemaster-app-f3`. A separação permite evoluir o código e a infraestrutura de forma independente.
 
@@ -10,7 +10,7 @@ Este repositório contém a infraestrutura AWS utilizada na Fase 3 do Tech Chall
 |---|---|---|
 | `bootstrap` | Bucket S3 do Terraform state | Provisionado |
 | `persistent` | Cinco ECRs, OIDC/role de publicação e três Secrets | Provisionado e integração testada |
-| `runtime` | Rede, IAM do cluster, EKS, bancos, cache e mensageria | Declarado; plan 61; sem apply |
+| `runtime` | Rede, IAM do cluster, EKS, bancos, cache e mensageria | Declarado; plan 63 esperado; sem apply |
 
 ```text
 bootstrap/
@@ -45,7 +45,7 @@ Região: `us-east-2`. Bucket: `togglemaster-terraform-state-rm375819`.
 | Persistent | `persistent/terraform.tfstate` no S3 |
 | Runtime | `runtime/terraform.tfstate` no S3 |
 
-Os backends remotos utilizam `encrypt = true` e `use_lockfile = true`. Não há tabela DynamoDB para locking. O `.gitignore` exclui states, backups, planos, `.terraform` e arquivos de variáveis com valores locais; os lockfiles de providers devem permanecer versionados. Não publicar credenciais ou state. Versionamento do bucket é uma melhoria a avaliar, não uma configuração confirmada.
+Os backends remotos utilizam `encrypt = true` e `use_lockfile = true`. Não há tabela DynamoDB para locking. O `.gitignore` exclui states, backups, planos, `.terraform` e arquivos de variáveis com valores locais; os lockfiles de providers devem permanecer versionados. Não publicar credenciais ou state. Versionamento, bloqueio público, SSE-S3 e policy HTTPS estão gerenciados e validados no Bootstrap.
 
 ## Persistent
 
@@ -68,7 +68,7 @@ Internet Gateway e rotas públicas; NAT Gateway único com Elastic IP em `public
 
 ## Runtime — IAM e EKS
 
-O cluster `togglemaster-eks` foi declarado com versão configurável (default informado durante implementação: `1.36`, disponibilidade a confirmar no apply), endpoints privado e público, acesso público restrito pelo CIDR configurado, autenticação `API`, bootstrap administrativo do criador e política de suporte STANDARD. Os add-ons padrão não são instalados automaticamente.
+O cluster `togglemaster-eks` foi declarado com versão configurável (default informado durante implementação: `1.36`, suporte padrão confirmado pela CLI; criação a confirmar no apply), endpoints privado e público, acesso público restrito pelo CIDR configurado, autenticação `API`, bootstrap administrativo do criador e política de suporte STANDARD. Os add-ons padrão não são instalados automaticamente.
 
 Managed Node Group em subnets privadas: AL2023 x86_64, `ON_DEMAND`, `m7i-flex.large`, disco de 30 GiB, min/desired 2, max 3. A escolha foi baseada na consulta de tipos elegíveis da conta e na necessidade de capacidade para cinco serviços e operadores. Elegibilidade não garante gratuidade ou disponibilidade. Não foi implementado autoscaler de nodes.
 
@@ -87,7 +87,7 @@ As roles de cluster e nodes são separadas das roles dos Pods. Os nomes de Servi
 
 ## Runtime — DynamoDB
 
-Tabela `ToggleMasterAnalytics`, chave `event_id` do tipo `S`, sem sort key ou índices secundários. O esquema foi confirmado no README e no `app.py` do analytics-service. Billing `PAY_PER_REQUEST`, criptografia padrão AWS, PITR e deletion protection desabilitados para o laboratório descartável. A tabela anterior não existe (`list-tables` retornou lista vazia). Nenhuma importação será necessária. A aplicação usa `AWS_DYNAMODB_TABLE`, `AWS_REGION` e `AWS_SQS_URL`, com cadeia padrão de credenciais boto3. O IAM restringe `PutItem` ao ARN da tabela com nome exato; mudanças no nome exigem revisão da policy.
+Tabela `ToggleMasterAnalytics`, chave `event_id` do tipo `S`, sem sort key ou índices secundários. O esquema foi confirmado no README e no `app.py` do analytics-service. Billing `PAY_PER_REQUEST`, criptografia padrão AWS, PITR e deletion protection desabilitados para o laboratório descartável. A tabela anterior não existe (`list-tables` retornou lista vazia). Nenhuma importação será necessária. A aplicação usa `AWS_DYNAMODB_TABLE`, `AWS_REGION` e `AWS_SQS_URL`, com cadeia padrão de credenciais boto3. O IAM recebe o ARN efetivo da tabela pelo output do módulo.
 
 ## Runtime — SQS
 
@@ -137,50 +137,28 @@ terraform -chdir=runtime plan
 
 Não executar `apply` até a autorização para provisionamento e revisão do plano/custos. `validate` e `plan` não comprovam inicialização de nodes, compatibilidade de add-ons, quotas, autenticação de workloads ou entrega de ponta a ponta. Não registrar planos binários ou states no Git.
 
-## Qualidade e segurança do IaC — próxima etapa
 
-A CI deste repositório ainda não está implementada: `.github/workflows/` está vazio no ZIP revisado. A proposta é executar verificações em Pull Requests e pushes na main, sem credenciais AWS, sem backend remoto e sem apply/destroy:
+## Situação consolidada — 03/12/2026
 
-| Verificação | Escopo |
-|---|---|
-| Terraform fmt | `terraform fmt -check -recursive` na raiz |
-| Terraform validate | Matrix bootstrap/persistent/runtime; `terraform init -backend=false` e `terraform validate` |
-| TFLint | Regras Terraform e plugin AWS; verificar roots e módulos locais |
-| Checkov | Scan estático HCL das três camadas; relatório mesmo quando houver achados |
-| Gitleaks | Detecção de segredos no repositório e histórico conforme configuração |
+- Bootstrap: 5 recursos gerenciados, provisionados e validados na AWS; bucket preservado. Block Public Access e SSE-S3 AES256 importados; versionamento Enabled e policy DenyInsecureTransport aplicados (2 added, 0 changed, 0 destroyed). PolicyStatus.IsPublic=false. Backup local preservado fora do Git; state remoto versionado a partir da habilitação. Não destruir Bootstrap enquanto houver dependentes.
+- Persistent: 12 recursos gerenciados, incluindo três Secrets sem credenciais iniciais; ECR e OIDC preservados. Runtime não foi aplicado.
+- Runtime: último plan explicitamente confirmado antes das mudanças Network/EKS: 61 adições. Após adoção do default SG e criação do log group, baseline esperado 63 adições, zero alterações/destruições; confirmar novo plan (não inferir confirmação).
+- IAM: ESO restrito aos três ARNs do Persistent via remote state; policies SQS/DynamoDB recebem outputs dos módulos (sem ARNs fixos); alterações validadas com plan 61 e commits confirmados. Sem novas roles. Tags do node group herdadas do provider Runtime; `verisons.tf` renomeado e backend vazio do EKS removido; usuário confirmou correções e commit.
+- Network: `map_public_ip_on_launch = false` em todas as subnets; públicas continuam públicas pelas rotas; NAT usa EIP. `aws_default_security_group.main` com ingress/egress vazios. VPC Flow Logs omitidos com exceção CKV2_AWS_11 para laboratório temporário. SARIF confirma ausência de falhas ativas Network.
+- EKS: logs api, audit, authenticator, controllerManager, scheduler; `logging.tf` cria `/aws/eks/${var.cluster_name}/cluster` com retenção 7 dias e dependência explícita do cluster. Validação IPv4 /32 não vazia via `try(cidrnetmask(cidr) == "255.255.255.255", false)`. Endpoint público restrito e privado habilitado. Versão 1.36 em STANDARD_SUPPORT confirmada pela CLI (até agosto de 2027; patch 1.36.5). Defaults dos add-ons confirmados: vpc-cni v1.22.4-eksbuild.14, coredns v1.14.7-eksbuild.35, kube-proxy v1.36.0-eksbuild.65, agent v1.4.1-eksbuild.3. Não fixados no código. Ordem agente/CNI antes dos nodes, CoreDNS/kube-proxy depois, ainda depende de teste real.
+- CI IaC: `.github/workflows/iac-ci.yml`, `.tflint.hcl`; push/PR main e workflow_dispatch; seis jobs independentes: Terraform matrix bootstrap/persistent/runtime (fmt, init -backend=false -input=false -lockfile=readonly, validate), TFLint, Checkov e Gitleaks. Sem credenciais AWS ou apply. Repository Variables TERRAFORM_VERSION=1.17.2 e TFLINT_VERSION=v0.64.0 (valores definidos no fluxo; conferir configurações efetivas se necessário). TF_IN_AUTOMATION removido. Plugin AWS 0.50.0; Terraform preset recommended. Checkov bloqueante, CLI + SARIF `checkov-results.sarif`, artefato 30 dias; upload-sarif@v4 proposto para Code Scanning com security-events: write no job. Não confundir artefato confirmado com ingestão no dashboard, ainda não verificada. Repositório acadêmico pode ser público por decisão do usuário; verificar histórico do ZIP antes de expor dados sensíveis.
+- CI: corrigidos warnings de version constraints (roots Terraform >=1.17.2, AWS 6.72.0; filhos mínimos >=6.72.0; RDS também Random >=3.7.0), Random indevidamente copiado para Bootstrap/Persistent removido, lock files atualizados para Windows/Linux; Random ~>3.7 exclusivamente Runtime. Exceção localizada TFLint para default.redis7 no root runtime, sem criar parameter group. fmt executado novamente após comentário. Usuário confirmou sucesso dos cinco jobs não Checkov; último SARIF confirma scanner funcional e falhas ativas restantes.
+- Segurança de repositório: ZIP excluído localmente; remoção do histórico e inspeção de conteúdo sensível não comprovadas. Não tornar pública informação sensível; se exposição de credenciais for confirmada, revogar/rotacionar e tratar histórico. Não incluir arquivos state/tfvars/plan/backups/ZIP no Git. Gitleaks verde não prova ausência de dados sensíveis em ZIPs históricos.
+- Commits Network/EKS: usuário deseja um commit por módulo; não presumir commits finais efetuados. Conferir `git status` e `git log` antes de registrar novos commits.
 
-A implementação deverá fixar versões compatíveis das ferramentas, validar suporte aos blocos `ephemeral` e argumentos write-only, testar o comportamento dos gates e preservar relatórios sem divulgar state, plans ou credenciais. SARIF/Code Scanning dependerá da disponibilidade no repositório; artefatos são alternativa. Não desabilitar regras globalmente para obter uma execução verde. Classificar achados, corrigir bloqueadores e registrar exceções específicas, justificadas e aprovadas. O scan não comprova funcionamento na AWS. A CI não fará plan remoto, pois exigiria uma identidade AWS própria; o apply permanece manual e controlado.
+## Qualidade e segurança
 
-Terragrunt não é exigido pelo enunciado da Fase 3. Não será introduzido neste momento: os três roots e os módulos Terraform atendem à organização atual sem uma camada adicional de orquestração. Checkov e TFLint são melhorias DevSecOps do IaC, não exigências literais adicionais ao enunciado.
+Checkov: 48 falhas ativas e 7 exceções reconhecidas no último SARIF. Consulte [relatório consolidado](DOCS/checkov-checkpoint.md). Terragrunt não é obrigatório e não será adotado.
 
-Referências: [Checkov](https://github.com/bridgecrewio/checkov), [TFLint](https://github.com/terraform-linters/tflint), [Terraform validate](https://developer.hashicorp.com/terraform/cli/commands/validate), [Terragrunt](https://docs.terragrunt.com/getting-started/terminology/).
+## Ponto exato de retomada
 
-## Revisão estática pré-provisionamento — achados iniciais
+**RDS PostgreSQL**, um módulo por vez. Network e EKS encerrados quanto às falhas ativas do Checkov, não quanto à operação na AWS. Confirmar `terraform -chdir=runtime fmt -recursive`, `validate` e `plan` (63 esperado) e situação dos commits Network/EKS antes de avançar. Não repetir correções já feitas. Analisar os nove controles RDS (27 ocorrências) do relatório atual; discutir cada mudança e exceção, sem criar recursos apenas para satisfazer scanner. Copy tags to snapshots é candidato simples; logs, monitoramento, backup e demais controles precisam decisão contextual. Depois ElastiCache (3), Bootstrap (5), Secrets Manager (6), ECR (5), DynamoDB (2). Não alterar tudo de uma vez. Não desabilitar gates globalmente. Manter `soft_fail: false` e exceções localizadas com justificativa em inglês.
 
-A inspeção do ZIP atual confirmou os sete módulos instanciados e a arquitetura declarada. Não houve execução de Terraform, Checkov ou TFLint nesta revisão. Os pontos abaixo são observações do código, não resultados de scanners.
+Depois: nova CI, custos regionais consolidados e quotas; autorização explícita para apply do Runtime; validar EKS/nodes/add-ons/identidades, credenciais efêmeras e reaplicações, bancos/cache/SQS/DynamoDB; instalar controllers, ESO, metrics-server, KEDA, ArgoCD e Helm/GitOps; compor DATABASE_URL, inicializar SQL, verificar TLS Redis e autenticação; entregar imagens e testar fluxo ponta a ponta e destroy. Não pressupor imagens disponíveis no ECR. Corrigir enforcement da CI app e evidenciar falha e sucesso do gate exigidos pela Fase 3 antes da entrega. Sem Terragrunt, DLQ ou alterações de código de aplicação não autorizadas. Estimativa AWS, relatório PDF/txt, participantes, links e vídeo até 20 min ainda pendentes.
 
-| Prioridade | Evidência no código | Ação pendente |
-|---|---|---|
-| Antes do apply | `runtime/modules/eks/addons.tf`: agente e CNI precedem os nodes | Conferir se a API/provider espera estado ACTIVE sem nodes; evitar bloqueio de bootstrap. Confirmar versão EKS 1.36, add-ons e oferta EC2. |
-| Antes de instalar ESO | `runtime/modules/iam/main.tf`: policy external_secrets com `resources = ["*"]` | Restringir aos ARNs dos secrets necessários, preservando ações realmente usadas; conferir SDK e identidade. |
-| Antes do deploy | `runtime/modules/rds/credentials.tf`: versões de secrets contêm username, password, dbname, mas não endpoint | Definir composição de DATABASE_URL com endpoint do RDS, TLS e sincronização pelo ESO; executar scripts SQL de inicialização. |
-| Antes do apply | `runtime/modules/rds/main.tf` e `credentials.tf`: write-only e versão efêmera | Testar criação, reaplicação, falha parcial e substituição; alterações de senha não são atômicas. Não ler/exportar valor para state ou logs. |
-| Antes do apply | `bootstrap/main.tf`: apenas recurso bucket, sem versionamento/bloqueio público explícitos | Verificar configuração efetiva AWS; avaliar hardening sem mudanças automáticas. Bootstrap state local é exceção ao requisito remoto, documentar e avaliar conformidade final. |
-| Antes do deploy | `runtime/modules/elasticache/main.tf`: TLS obrigatório, sem autenticação adicional | Validar rediss://, certificado/CA e restrição de rede; avaliar risco de acesso por outros workloads. |
-| Qualidade | `runtime/modules/eks/main.tf`: tag do node group `Environment = "Persistent"` | Corrigir para Runtime em commit separado; não altera ciclo de vida. |
-| Qualidade | `runtime/modules/rds/verisons.tf`: nome digitado incorretamente; `runtime/modules/eks/backend.tf` vazio | Renomear para versions.tf e avaliar remoção do arquivo vazio; não são bloqueadores por si só. |
-| Segurança dos artefatos | ZIP contém states/backups e runtime/terraform.tfvars, apesar do .gitignore | Não compartilhar nem versionar esses arquivos; conferir `git ls-files` e histórico sem expor conteúdo. |
-
-Outros itens para revisão: logs/auditoria EKS, VPC Flow Logs, política de retenção ECR, proteção/backup de bancos e PITR, ausência de DLQ (decisão de escopo), isolamento entre workloads e custo/quotas. Não adicionar recursos ou suprimir checks sem justificar e discutir. Confirmar orçamento AWS atualizado e preço regional antes do apply; não há estimativa consolidada validada neste checkpoint.
-
-## Próximas etapas
-
-1. Implementar CI do IaC e revisar achados, sem ampliar o escopo sem aprovação.
-2. Confirmar dependências, disponibilidade e custos antes do primeiro apply completo do runtime.
-3. Validar infraestrutura e credenciais; instalar controllers, Helm, ESO, KEDA, Argo CD e GitOps.
-4. Inicializar schemas, validar entrega e testes de ponta a ponta; registrar evidências e destroy.
-5. Revisar enforcement da CI da aplicação e concluir relatório e vídeo da Fase 3.
-
-O objetivo é uma arquitetura stateless no Kubernetes, sem PVCs para os dados dos serviços. A infraestrutura de dados é gerenciada pela AWS. O ALB é a solução de ingresso prevista, não provisionada neste checkpoint.
-
-Consultar [checkpoint](DOCS/checkpoint.md) para retomar a implementação e [documentação acadêmica em elaboração](DOCS/documentacao-fase3.md) para a narrativa do trabalho. Commits seguem Conventional Commits com escopos.
+Para retomar em nova conversa, enviar este checkpoint, o relatório `DOCS/checkov-checkpoint.md` e os arquivos do módulo em análise (ou ZIP atualizado sem state/credenciais). Pedir: "Continuar ToggleMaster Fase 3 a partir do checkpoint; tratar apenas RDS, sem apply". Não é necessário reproduzir a conversa anterior. Não inventar hashes, resultados ou conteúdo de arquivos não inspecionados.

@@ -112,3 +112,7 @@ separada, considerando a necessidade de preservar imagens e secrets.
 Este diretório não gerencia o bucket S3 usado como backend do Runtime,
 VPC, EKS, node groups, ALB, RDS, ElastiCache, DynamoDB, SQS ou deploy
 das aplicações no Kubernetes.
+
+## Qualidade e segurança — 03/12/2026
+
+12 recursos gerenciados provisionados. CI valida sem backend, provider Random não pertence a esta camada. Checkov aponta 5 ECR KMS, 3 Secrets KMS CMK e 3 rotação automática. Ainda não tratados. ESO foi restringido no Runtime aos ARNs dos três Secrets. Não substituir ECRs ou rotacionar credenciais sem avaliar impacto.

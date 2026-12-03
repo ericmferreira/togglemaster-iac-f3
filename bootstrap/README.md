@@ -71,8 +71,7 @@ terraform output
 -   Não habilitar acesso público ao bucket.
 -   Restringir o acesso por IAM às identidades que realmente precisam
     operar o Terraform.
--   Recomenda-se habilitar versionamento e criptografia do bucket e
-    manter o bloqueio de acesso público.
+-   Versionamento, criptografia AES256 e bloqueio de acesso público estão habilitados e gerenciados por Terraform.
 -   Não armazenar credenciais AWS nos arquivos `.tf` ou no repositório.
 -   Não versionar `terraform.tfstate`, arquivos de backup de state ou
     conteúdo sensível.
@@ -95,6 +94,7 @@ forma controlada.
 Este diretório não gerencia VPC, subnets, Internet Gateway, EKS, node
 groups, RDS, ElastiCache, DynamoDB, SQS, ECR ou Secrets Manager.
 
+
 ## Situação atual (03/12/2026)
 
-Bucket provisionado. O código declara somente o bucket; versionamento, criptografia e bloqueio público explícitos não estão declarados como recursos Terraform. Conferir configuração efetiva na AWS e avaliar hardening. Não compartilhar state local ou backups. CI IaC planejada, ainda não implementada.
+Cinco recursos: bucket, public access block, server-side encryption configuration, versioning e bucket policy. Os dois primeiros controles existentes foram importados (public access block e encryption); versioning e policy aplicados e confirmados. Policy nega HTTP sem TLS. State local preservado. Checkov ainda aponta cinco controles: replicação, notificações, lifecycle, access logging e KMS. Ações serão avaliadas após RDS/ElastiCache; não excluir versões atuais ou antigas sem definir retenção segura.
