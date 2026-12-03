@@ -12,7 +12,6 @@ resource "aws_s3_bucket_public_access_block" "terraform_state" {
 # S3 SERVER-SIDE ENCRYPTION
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "terraform_state" {
-  #checkov:skip=CKV_AWS_145:Terraform state is encrypted at rest using SSE-S3 AES-256. KMS key management is outside the academic project scope.
   bucket = aws_s3_bucket.terraform_state.id
 
   rule {
