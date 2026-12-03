@@ -1,5 +1,7 @@
 
 resource "aws_ecr_repository" "microservices" {
+  #checkov:skip=CKV_AWS_136:Container images are encrypted at rest using AES-256. Existing repositories retain their encryption configuration to avoid unnecessary replacement.
+
   for_each = var.enable_ecr ? var.ecr_repositories : toset([])
 
   name                 = "togglemaster-${each.value}"
