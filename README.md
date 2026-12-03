@@ -1,6 +1,6 @@
 # ToggleMaster — Infraestrutura como Código | Fase 3
 
-**Atualização:** 03/12/2026 — CI IaC aprovada; 70 adições confirmadas no plan. Runtime ainda não provisionado.
+**Atualização:** 03/12/2026 — CI IaC aprovada; primeiro ciclo apply/destroy concluído; Runtime desativado.
 
 Este repositório contém a infraestrutura AWS utilizada na Fase 3 do Tech Challenge da Pós-Tech em DevOps & Cloud Architecture. A aplicação e os workflows de CI estão no repositório `togglemaster-app-f3`. A separação permite evoluir o código e a infraestrutura de forma independente.
 
@@ -10,7 +10,7 @@ Este repositório contém a infraestrutura AWS utilizada na Fase 3 do Tech Chall
 |---|---|---|
 | `bootstrap` | Bucket S3 do Terraform state | Provisionado |
 | `persistent` | Cinco ECRs, OIDC/role de publicação e quatro Secrets | Provisionado e integração testada |
-| `runtime` | Rede, IAM do cluster, EKS, bancos, cache e mensageria | Declarado; plan 70 confirmado; sem apply |
+| `runtime` | Rede, IAM do cluster, EKS, bancos, cache e mensageria | Destruído (0 recursos no state); primeiro apply e destroy validados |
 
 ```text
 bootstrap/
@@ -68,11 +68,11 @@ Internet Gateway e rotas públicas; NAT Gateway único com Elastic IP em `public
 
 ## Runtime — IAM e EKS
 
-O cluster `togglemaster-eks` foi declarado com versão configurável (default informado durante implementação: `1.36`, suporte padrão confirmado pela CLI; criação a confirmar no apply), endpoints privado e público, acesso público restrito pelo CIDR configurado, autenticação `API`, bootstrap administrativo do criador e política de suporte STANDARD. Os add-ons padrão não são instalados automaticamente.
+O cluster `togglemaster-eks` foi declarado com versão configurável (default informado durante implementação: `1.36`, suporte padrão confirmado pela CLI; criação confirmada), endpoints privado e público, acesso público restrito pelo CIDR configurado, autenticação `API`, bootstrap administrativo do criador e política de suporte STANDARD. Os add-ons padrão não são instalados automaticamente.
 
 Managed Node Group em subnets privadas: AL2023 x86_64, `ON_DEMAND`, `m7i-flex.large`, disco de 30 GiB, min/desired 2, max 3. A escolha foi baseada na consulta de tipos elegíveis da conta e na necessidade de capacidade para cinco serviços e operadores. Elegibilidade não garante gratuidade ou disponibilidade. Não foi implementado autoscaler de nodes.
 
-Managed add-ons declarados: `eks-pod-identity-agent`, `vpc-cni`, `kube-proxy` e `coredns`. O node group depende do agente e do CNI; CoreDNS e kube-proxy foram declarados após os nodes. A ordem e a saúde efetiva precisam ser verificadas no apply. Versões dos add-ons não fixadas explicitamente.
+Managed add-ons declarados: `eks-pod-identity-agent`, `vpc-cni`, `kube-proxy` e `coredns`. O node group depende do agente e do CNI; CoreDNS e kube-proxy foram declarados após os nodes. A ordem funcionou e os oito pods de sistema ficaram Running sem restarts. Versões dos add-ons não fixadas explicitamente.
 
 | Namespace | Service Account | Permissão principal |
 |---|---|---|
@@ -105,11 +105,11 @@ Três instâncias privadas independentes, compartilhando DB Subnet Group e Secur
 
 PostgreSQL 16.16, db.t4g.micro, 20 GiB gp3 criptografado por instância, Single-AZ, sem exposição pública, backups 0 dias, sem snapshot final ou deletion protection, auto minor upgrade e Extended Support desabilitado. Configurações de laboratório descartável; classe/versão/storage confirmados pela listagem de opções AWS, não gratuidade. Os três schemas existentes em `db/init.sql` precisam ser inicializados no deploy, sem provisionadores SQL no Terraform. O uso inicial dos usuários administrativos nas aplicações é uma simplificação a revisar.
 
-Os containers dos Secrets `togglemaster/database/{auth,flag,targeting}` foram provisionados em persistent (3 adicionados, 0 alterados/destruídos). Runtime recupera os ARNs via `data.terraform_remote_state.persistent`; provider Random `~> 3.7` e Terraform 1.17.2/AWS 6.72.0 conforme CLI relatada. O módulo RDS usa `ephemeral.random_password` (32 caracteres alfanuméricos), `aws_secretsmanager_secret_version.secret_string_wo`, leitura efêmera por `version_id` e `aws_db_instance.password_wo`. `credentials_version` controla alterações. A intenção é não persistir senhas em state/plan; verificar no apply. O Secret armazena username/password/dbname; endpoint sai em output não sensível. A composição de DATABASE_URL e ESO ainda não foi implementada. A versão corrente pode permanecer no Secret após destroy do runtime, mas a credencial não acessará o banco destruído; nova criação deverá gerar outra senha. Rotação não atômica, não automatizada; testar reaplicação, substituição e falhas parciais.
+Os containers dos Secrets `togglemaster/database/{auth,flag,targeting}` foram provisionados em persistent (3 adicionados, 0 alterados/destruídos). Runtime recupera os ARNs via `data.terraform_remote_state.persistent`; provider Random `~> 3.7` e Terraform 1.17.2/AWS 6.72.0 conforme CLI relatada. O módulo RDS usa `ephemeral.random_password` (32 caracteres alfanuméricos), `aws_secretsmanager_secret_version.secret_string_wo`, leitura efêmera por `version_id` e `aws_db_instance.password_wo`. `credentials_version` controla alterações. Os argumentos write-only foram aceitos no apply após remoção de `manage_master_user_password = false`; autenticação e auditoria de state ainda pendentes. O Secret armazena username/password/dbname; endpoint sai em output não sensível. A composição de DATABASE_URL e ESO ainda não foi implementada. A versão corrente pode permanecer no Secret após destroy do runtime, mas a credencial não acessará o banco destruído; nova criação deverá gerar outra senha. Rotação não atômica, não automatizada; testar reaplicação, substituição e falhas parciais.
 
 ## Runtime — ElastiCache
 
-Redis OSS 7.1, `cache.t4g.micro`, `default.redis7`, replication group `togglemaster-redis` com um único node, sem réplicas, failover ou Multi-AZ. Subnet group privado; SG de ingresso TCP 6379 a partir do SG EKS. Criptografia em repouso e TLS obrigatório (`rediss://`); AUTH Token configurado via credencial efêmera e write-only, ainda sem teste operacional. Retenção de snapshots 0. A aplicação usa Redis como cache recuperável. A versão 7.1 foi confirmada via CLI; a consulta de oferta de node falhou porque a operação indicada não existe. Confirmar disponibilidade efetiva no provisionamento. Outputs ID, ARN, endpoint primário, porta, URL TLS e SG/subnet group. Validar cliente e CA no deploy.
+Redis OSS 7.1, `cache.t4g.micro`, `default.redis7`, replication group `togglemaster-redis` com um único node, sem réplicas, failover ou Multi-AZ. Subnet group privado; SG de ingresso TCP 6379 a partir do SG EKS. Criptografia em repouso e TLS obrigatório (`rediss://`); AUTH Token configurado via credencial efêmera e write-only, ainda sem teste operacional. Retenção de snapshots 0. A aplicação usa Redis como cache recuperável. A versão 7.1 foi confirmada via CLI; a consulta de oferta de node falhou porque a operação indicada não existe. Provisionamento efetivo confirmado; autenticação ainda pendente. Outputs ID, ARN, endpoint primário, porta, URL TLS e SG/subnet group. Validar cliente e CA no deploy.
 
 ## Validação e uso
 
@@ -139,16 +139,57 @@ Não executar `apply` até a autorização para provisionamento e revisão do pl
 
 ## Situação consolidada — 03/12/2026 (CI #18)
 
-- Bootstrap: cinco recursos provisionados; `bootstrap/lifecycle.tf` pendente de apply (uma adição esperada). Lifecycle: versões não correntes elegíveis após 90 dias e preservação das dez mais recentes; abortar multipart incompleto após sete dias. Sem expiração de versões correntes ou lock ativo.
+- Bootstrap: seis recursos provisionados; `bootstrap/lifecycle.tf` aplicado e confirmado via AWS CLI. Lifecycle: versões não correntes elegíveis após 90 dias e preservação das dez mais recentes; abortar multipart incompleto após sete dias. Sem expiração de versões correntes ou lock ativo.
 - Persistent: 13 recursos provisionados, quatro Secrets (Auth, Flag, Targeting e Redis). Último plan: `No changes`. ECR e OIDC preservados.
-- Runtime: `Plan: 70 to add, 0 to change, 0 to destroy` confirmado; ainda sem apply. Evolução: 61 + default SG + log group EKS + seis log groups RDS + versão do Secret Redis = 70.
+- Runtime: 70 recursos provisionados (67 + 3); plan posterior `No changes`. Destroy concluído: 70 recursos removidos em 8min53s, exit code 0. Evolução: 61 + default SG + log group EKS + seis log groups RDS + versão do Secret Redis = 70.
 - Network: auto-assign IP público desabilitado; default SG sem ingress/egress; VPC Flow Logs dispensados para laboratório.
-- EKS: cinco categorias de logs, retenção de sete dias; endpoint privado e público restrito a IPv4 /32 validado via `cidrnetmask`; versão 1.36 em STANDARD_SUPPORT até agosto de 2027 conforme CLI. Add-ons e Pod Identity permanecem conforme arquitetura anterior; validar no apply.
+- EKS: cinco categorias de logs, retenção de sete dias; endpoint privado e público restrito a IPv4 /32 validado via `cidrnetmask`; versão 1.36 em STANDARD_SUPPORT até agosto de 2027 conforme CLI. Add-ons e agente Pod Identity saudáveis; autenticação dos workloads a testar.
 - RDS: `copy_tags_to_snapshot = true`; exportação `postgresql` e `upgrade`; seis log groups `/aws/rds/instance/<identifier>/<log_type>` com sete dias de retenção. Dependência explícita dos log groups. Mantidos Single-AZ, sem backups automáticos, proteção de exclusão, IAM DB auth, Enhanced Monitoring, Performance Insights e logging integral de queries; exceções localizadas.
 - Redis: quarto Secret `togglemaster/cache/redis`, outputs `redis_secret_arn` e `redis_secret_name`. Runtime gera token alfanumérico de 32 caracteres via `ephemeral.random_password.redis`, grava JSON `auth_token` por `secret_string_wo` e recupera versão exata via `ephemeral.aws_secretsmanager_secret_version.redis`. `auth_token_wo`, `auth_token_wo_version = var.credentials_version` (1) e estratégia SET; TLS obrigatório. ESO recebe ARN Redis junto aos três ARNs RDS via `concat`; nenhum wildcard. Output `elasticache_redis_url` não contém senha e não é URL autenticada pronta. Montar `rediss://:<token>@<endpoint>:6379` via ESO/Helm, confirmar cliente go-redis e testar conexão com e sem token. Não registrar token em logs, state ou outputs. Rotação periódica não implementada; atualização do Secret e serviço não é atômica.
 - CI IaC: `.github/workflows/iac-ci.yml` e `.tflint.hcl`; matrix Terraform das três camadas, TFLint, Checkov, Gitleaks. Sem apply ou credenciais AWS na CI. Terraform 1.17.2 e AWS 6.72.0 conforme ambiente informado; Random ~>3.7 apenas Runtime, RDS e ElastiCache declaram >=3.7.0; lock files Windows/Linux. Exceção localizada TFLint para `default.redis7`. Checkov mantém `soft_fail: false` e exceções por recurso. Execução #18, commit `c83a7fb`, main, sucesso em 37s, seis jobs verdes, dois artefatos; Gitleaks “No leaks detected”. Evidência: screenshot em `DOCS/evidencias/iac-ci-18.webp`. Não é certificação de segurança nem prova de funcionamento AWS. Último SARIF disponível tinha seis falhas; execução final aprovada sem SARIF final inspecionado.
 - Segurança residual: sem replicação S3, notificações e access logging; criptografia SSE-S3 preservada. ECR AES256 preservado para evitar substituição. Secrets com chave gerenciada AWS, sem rotação agendada; DynamoDB sem PITR e com criptografia padrão. Exceções KMS não significam ausência de criptografia. Verificar histórico de ZIPs e nunca publicar state, backups, planos ou valores privados.
 
-## Ponto exato de retomada
+## Validação do primeiro provisionamento — 03/12/2026
 
-Checkov encerrado na CI. Não refazer módulos. Revisar custos e quotas AWS, identidade administrativa, IP público atual /32, disponibilidade de tipos de instância e créditos. Primeiro aplicar somente o Bootstrap após confirmar uma adição (lifecycle), sem alterações/destruições; confirmar Persistent sem mudanças. Depois revisar novo plan Runtime (70 adições esperadas) e obter autorização explícita para apply. Não usar `-auto-approve`. Consulte [roteiro de provisionamento](DOCS/provisionamento.md). Após apply, validar cluster, nodes, add-ons, Pod Identity, RDS, Redis autenticado/TLS, SQS e DynamoDB. Instalar controllers, ESO, metrics-server, KEDA, ArgoCD; Helm/GitOps, schemas SQL, imagens SHA, deploy e testes ponta a ponta. CI app continua com pendências de gates, dependências e vulnerabilidades; não presumir imagens disponíveis. Sem DLQ, Terragrunt ou mudanças de código não autorizadas. Evidenciar falha e sucesso de gates, custo e vídeo conforme enunciado.
+- Bootstrap: 6 recursos; Lifecycle confirmado pela AWS (90 dias, dez versões não correntes preservadas, multipart incompleto após sete dias).
+- Persistent: 13 recursos; último plan sem alterações; cinco ECRs, OIDC e quatro Secrets preservados.
+- Runtime: 70 recursos gerenciados provisionados em duas execuções (67 + 3). Plan posterior: `No changes. Your infrastructure matches the configuration.`
+- Primeiro apply: conflito entre `password_wo` e `manage_master_user_password = false` nas três instâncias RDS. Removida somente a declaração `manage_master_user_password` de `runtime/modules/rds/main.tf`, preservando `password_wo` e `password_wo_version`. State preservado; novo plan: 3 add, 0 change, 0 destroy; segundo apply: 3 added, 0 changed, 0 destroyed. Nenhuma recriação planejada dos Secrets. A recuperação por versão efêmera permitiu concluir o provisionamento; autenticação efetiva ainda não testada.
+- EKS Active, Kubernetes 1.36.5, dois nodes Ready em subnets privadas distintas, sem IP público, AL2023/containerd. Oito pods de sistema Running, zero restarts: CoreDNS 2/2, aws-node, kube-proxy e Pod Identity Agent com dois pods cada. Console mostrou seis associações Pod Identity (incluindo CNI); uso das credenciais por workloads ainda não testado.
+- `aws eks update-kubeconfig` com alias `togglemaster-f3` e kubectl operacionais. Pod temporário BusyBox 1.36 criado e Ready; DNS externo via CoreDNS (172.20.0.10), HTTPS externo HTTP 200, pod removido. BusyBox informou que não valida certificado TLS; teste comprova conectividade, não validação de certificado. DNS de serviço interno não foi demonstrado separadamente.
+- RDS (auth, flag, targeting), Redis, SQS e DynamoDB provisionados; outputs de endpoints disponíveis. Testes de autenticação, TLS do Redis, acesso SQL, operações SQS/DynamoDB e Pod Identity dos workloads adiados por decisão do usuário para o próximo start. Nenhum controller foi instalado no primeiro ciclo.
+- Quotas consultadas: 16 vCPUs EC2 Standard On-Demand (4 desejadas, 6 máximas), 5 EIPs (1 para NAT), 40 instâncias RDS (3 planejadas); saldo informado US$ 153,xx antes do apply. Estimativa preliminar anterior US$ 12–14/dia, não orçamento oficial nem custo medido. Tempo total do apply não informado.
+- CI IaC #18 (c83a7fb) aprovada antes da correção RDS; confirmar commit/push e nova CI dessa correção. Não confundir aprovação anterior com teste do novo HEAD.
+- **Ponto de retomada (04/12/2026):** sanitização das imagens Docker e dependências dos cinco microserviços, com Runtime destruído. Primeiro destroy confirmado: 70 recursos destruídos em 00:08:53, exit code 0; `runtime state list` vazio e `persistent plan` sem alterações. Reprovisionamento integral após destroy ainda não testado. Verificar inventário AWS e custos residuais antes do próximo start; Bootstrap não foi revalidado após o destroy, mas não foi alvo da operação.
+
+## Encerramento do primeiro ciclo de vida — 03/12/2026
+
+| Evidência | Resultado confirmado |
+|---|---|
+| Apply inicial e recuperação | 67 + 3 = 70 recursos criados |
+| Plan após apply | No changes |
+| Destroy | 70 destroyed |
+| Duração do destroy | 00:08:53 (533 segundos) |
+| Exit code | 0 |
+| `terraform -chdir=runtime state list` | Sem saída; nenhum endereço no state |
+| `terraform -chdir=persistent plan` | No changes; 13 recursos preservados |
+
+```text
+Destroy complete! Resources: 70 destroyed.
+Tempo total: 00:08:53
+Exit Code: 0
+```
+
+A separação das camadas foi validada na prática: os cinco ECRs, quatro containers de Secrets e recursos IAM/OIDC do Persistent permanecem gerenciados e sem divergências. Os seis recursos do Bootstrap não foram alvo do destroy; não foi executado novo plan dessa camada após a operação. O backend e o histórico de versões do state devem permanecer disponíveis. Versões antigas de Secrets e roles service-linked podem continuar existindo; state vazio não substitui inventário independente da AWS nem comprova custo zero. O tempo total do apply não foi medido. Recriação completa após destroy, autenticação RDS/Redis, DNS interno de serviço e permissões efetivas de workloads continuam pendentes.
+
+## Próxima sessão — Docker image sanitization (04/12/2026)
+
+Trabalhar no repositório `togglemaster-app-f3` com o Runtime desligado. Prioridade: corrigir achados reais sem enfraquecer os gates existentes.
+
+1. Recuperar os resultados existentes do Horusec, Trivy e Hadolint; executar localmente o Horusec por serviço e separar achados reais, falsos positivos e duplicações.
+2. Revisar dependências Go (auth/evaluation), Python (flag/targeting/analytics) e Dockerfiles; corrigir versões e lockfiles/go.sum quando necessário, sem mudanças funcionais não autorizadas.
+3. Construir e escanear cada imagem localmente, revisar SBOM, lint e testes disponíveis. Não tratar compileall como teste unitário. Não ignorar vulnerabilidades indiscriminadamente.
+4. Validar a CI da aplicação e o bloqueio de publicação diante de vulnerabilidades críticas; conferir dependências entre jobs e reexecuções com tags imutáveis. Preservar OIDC, tags SHA e ECR.
+5. Revisar `helm lint` e `helm template` localmente; reprovisionar apenas quando houver necessidade de integração. No próximo start, medir o apply completo, verificar 70 adições e plan sem mudanças, testar bancos/cache e Pod Identity antes da instalação dos controllers e GitOps.
+
+Confirmar também commit/push e CI da correção RDS, pois a execução IaC #18 precede essa mudança. Nenhuma nova execução de scanner, Terraform ou auditoria do HEAD foi realizada nesta atualização documental.

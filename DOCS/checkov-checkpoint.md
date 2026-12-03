@@ -46,6 +46,14 @@ Sete SARIFs lidos diretamente; falhas ativas são registros sem suppressions. N�
 
 ## Encerramento
 
-As seis falhas finais eram CKV_AWS_136 (cinco ECR) e CKV_AWS_145 (um S3). A exceção do S3 foi movida ao recurso bucket; no ECR o usuário informou que só mudou uma quebra de linha. Não há comprovação da causa específica. CI #18, commit c83a7fb, seis jobs aprovados, 37s, dois artefatos. Não foi lido o SARIF final: não afirmar quantidade exata de exceções final. Exceções locais mantêm o gate bloqueante; não equivalem a correções efetivas. O AUTH Token write-only foi implementado e validado no plan; teste de autenticação ainda pendente. Ver [checkpoint integrado](checkpoint.md) para decisões e riscos residuais.
+As seis falhas finais eram CKV_AWS_136 (cinco ECR) e CKV_AWS_145 (um S3). A exceção do S3 foi movida ao recurso bucket; no ECR o usuário informou que só mudou uma quebra de linha. Não há comprovação da causa específica. CI #18, commit c83a7fb, seis jobs aprovados, 37s, dois artefatos. Não foi lido o SARIF final: não afirmar quantidade exata de exceções final. Exceções locais mantêm o gate bloqueante; não equivalem a correções efetivas. O AUTH Token write-only foi implementado, validado no plan e provisionado; teste de autenticação ainda pendente. Ver [checkpoint integrado](checkpoint.md) para decisões e riscos residuais.
 
 ![CI #18](evidencias/iac-ci-18.webp)
+
+## Pós-provisionamento
+
+Runtime provisionado em duas execuções. Remoção de `manage_master_user_password = false` corrigiu conflito RDS com `password_wo`. Revalidar CI após esse ajuste; não reabrir exceções já tratadas sem novo achado. Autenticação RDS/Redis pendente.
+
+## Fechamento do ciclo
+
+Destroy de 70 recursos concluído em 8min53s, exit code 0. State Runtime vazio e Persistent sem alterações. A aprovação IaC #18 permanece a última evidência de CI apresentada; revalidar a correção RDS na CI. A próxima etapa é sanitização das imagens da aplicação, não reabertura indiscriminada dos controles IaC.
