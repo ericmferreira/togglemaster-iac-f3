@@ -94,7 +94,6 @@ forma controlada.
 Este diretório não gerencia VPC, subnets, Internet Gateway, EKS, node
 groups, RDS, ElastiCache, DynamoDB, SQS, ECR ou Secrets Manager.
 
+## Situação atual — 03/12/2026
 
-## Situação atual (03/12/2026)
-
-Cinco recursos: bucket, public access block, server-side encryption configuration, versioning e bucket policy. Os dois primeiros controles existentes foram importados (public access block e encryption); versioning e policy aplicados e confirmados. Policy nega HTTP sem TLS. State local preservado. Checkov ainda aponta cinco controles: replicação, notificações, lifecycle, access logging e KMS. Ações serão avaliadas após RDS/ElastiCache; não excluir versões atuais ou antigas sem definir retenção segura.
+Cinco recursos provisionados: bucket, public access block, SSE-S3, versioning e policy HTTPS. Novo `bootstrap/lifecycle.tf` aguarda apply: uma adição esperada, nenhuma alteração/destruição. Retenção de versões não correntes: 90 dias e dez versões mais recentes preservadas; multipart incompleto sete dias; sem expiração corrente. Exceções localizadas para replicação, notificações, access logging e KMS no recurso bucket. CI #18 aprovada. Consulte [provisionamento](../DOCS/provisionamento.md). Não destruir o bucket com states ativos.

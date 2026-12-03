@@ -36,7 +36,7 @@ OIDC e role `ToggleMaster-GitHubActions-ECR-Publisher`, com confiança restrita 
 
 ### AWS Secrets Manager
 
-Três Secrets independentes, provisionados em 03/12/2026 (`3 added, 0 changed, 0 destroyed`): `togglemaster/database/auth`, `togglemaster/database/flag` e `togglemaster/database/targeting`. Outputs `database_secret_arns` e `database_secret_names`. A camada persistent gerencia os containers, enquanto o runtime gerencia versões e credenciais efêmeras. Não gravar valores em outputs ou código. Custo de referência anterior US$ 1,20/mês para três Secrets, sem chamadas API; confirmar preços na estimativa final. `recovery_window_in_days = 0` é decisão de laboratório; exclusão definitiva assíncrona quando persistent for destruído.
+Três Secrets independentes, provisionados em 03/12/2026 (`3 added, 0 changed, 0 destroyed`): `togglemaster/database/auth`, `togglemaster/database/flag` e `togglemaster/database/targeting`. Outputs `database_secret_arns` e `database_secret_names`. A camada persistent gerencia os containers, enquanto o runtime gerencia versões e credenciais efêmeras. Não gravar valores em outputs ou código. Custo de referência anterior US$ 1,20/mês para três Secrets (quatro: US$ 1,60/mês, estimativa não atualizada), sem chamadas API; confirmar preços na estimativa final. `recovery_window_in_days = 0` é decisão de laboratório; exclusão definitiva assíncrona quando persistent for destruído.
 
 ## State
 
@@ -113,6 +113,6 @@ Este diretório não gerencia o bucket S3 usado como backend do Runtime,
 VPC, EKS, node groups, ALB, RDS, ElastiCache, DynamoDB, SQS ou deploy
 das aplicações no Kubernetes.
 
-## Qualidade e segurança — 03/12/2026
+## Situação atual — 03/12/2026
 
-12 recursos gerenciados provisionados. CI valida sem backend, provider Random não pertence a esta camada. Checkov aponta 5 ECR KMS, 3 Secrets KMS CMK e 3 rotação automática. Ainda não tratados. ESO foi restringido no Runtime aos ARNs dos três Secrets. Não substituir ECRs ou rotacionar credenciais sem avaliar impacto.
+Quarto Secret `togglemaster/cache/redis` provisionado, outputs `redis_secret_arn` e `redis_secret_name`; 13 recursos gerenciados no total. Plan Persistent confirmou `No changes`. Runtime cria as quatro versões com credenciais efêmeras/write-only; ESO tem acesso somente aos quatro ARNs. KMS gerenciada AWS e ausência de rotação periódica justificadas nos dois recursos de Secret. ECR AES256 preservado, exceção localizada no recurso existente. CI #18 aprovada. Nenhuma ação de provisionamento pendente nesta camada, além de reconfirmar o plan.
