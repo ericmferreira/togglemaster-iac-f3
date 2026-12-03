@@ -100,8 +100,8 @@ module "elasticache" {
   eks_cluster_security_group_id = module.eks.cluster_security_group_id
 
   # ELASTICACHE CONFIGURATION
-  engine_version       = var.elasticache_engine_version
-  node_type            = var.elasticache_node_type
+  engine_version = var.elasticache_engine_version
+  node_type      = var.elasticache_node_type
   # Default parameter group intentionally selected.
   # No custom Redis parameters are required.
   # tflint-ignore: aws_elasticache_replication_group_default_parameter_group
