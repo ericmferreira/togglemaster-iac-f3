@@ -224,12 +224,6 @@ resource "aws_iam_role" "evaluation_service" {
   }
 }
 
-data "aws_caller_identity" "current" {}
-
-data "aws_partition" "current" {}
-
-data "aws_region" "current" {}
-
 data "aws_iam_policy_document" "evaluation_service" {
   statement {
     sid    = "SendMessagesToAnalyticsQueue"
@@ -240,7 +234,7 @@ data "aws_iam_policy_document" "evaluation_service" {
     ]
 
     resources = [
-      "arn:${data.aws_partition.current.partition}:sqs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:analytics-queue"
+      var.sqs_queue_arn
     ]
   }
 }
@@ -295,10 +289,11 @@ data "aws_iam_policy_document" "analytics_service" {
     ]
 
     resources = [
-      "arn:${data.aws_partition.current.partition}:sqs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:analytics-queue"
+      var.sqs_queue_arn
     ]
   }
 
+  # DYNAMODB - Persistência de eventos
   statement {
     sid    = "WriteAnalyticsRecords"
     effect = "Allow"
@@ -308,7 +303,7 @@ data "aws_iam_policy_document" "analytics_service" {
     ]
 
     resources = [
-      "arn:${data.aws_partition.current.partition}:dynamodb:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:table/ToggleMasterAnalytics"
+      var.dynamodb_table_arn
     ]
   }
 }
@@ -360,7 +355,7 @@ data "aws_iam_policy_document" "keda_operator" {
     ]
 
     resources = [
-      "arn:${data.aws_partition.current.partition}:sqs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:analytics-queue"
+      var.sqs_queue_arn
     ]
   }
 }

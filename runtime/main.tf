@@ -9,6 +9,8 @@ module "iam" {
   source = "./modules/iam"
 
   database_secret_arns = data.terraform_remote_state.persistent.outputs.database_secret_arns
+  sqs_queue_arn        = module.sqs.queue_arn
+  dynamodb_table_arn   = module.dynamodb.table_arn
 }
 
 module "eks" {
