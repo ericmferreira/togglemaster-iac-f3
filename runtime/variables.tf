@@ -78,3 +78,41 @@ variable "eks_public_access_cidrs" {
   description = "CIDRs autorizados a acessar a API pública do EKS"
   type        = list(string)
 }
+
+# EKS MANAGED NODE GROUP
+
+variable "eks_node_instance_types" {
+  description = "Tipos de instâncias dos worker nodes"
+  type        = list(string)
+  default     = ["m7i-flex.large"]
+}
+
+variable "eks_node_capacity_type" {
+  description = "Tipo de capacidade dos worker nodes"
+  type        = string
+  default     = "ON_DEMAND"
+}
+
+variable "eks_node_disk_size" {
+  description = "Tamanho do disco dos worker nodes em GiB"
+  type        = number
+  default     = 30
+}
+
+variable "eks_node_min_size" {
+  description = "Quantidade mínima de worker nodes"
+  type        = number
+  default     = 2
+}
+
+variable "eks_node_desired_size" {
+  description = "Quantidade desejada de worker nodes"
+  type        = number
+  default     = 2
+}
+
+variable "eks_node_max_size" {
+  description = "Quantidade máxima de worker nodes"
+  type        = number
+  default     = 3
+}
