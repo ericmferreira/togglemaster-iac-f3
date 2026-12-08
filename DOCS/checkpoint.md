@@ -1,5 +1,24 @@
 # Checkpoint integrado — ToggleMaster Fase 3
 
+## Checkpoint prioritário — 08/12/2026 (antes do Argo CD)
+
+Este registro prevalece sobre estados históricos anteriores. O runtime permanece destruído; não houve novo apply do runtime. O objetivo da próxima sessão é compreender e configurar o Argo CD, sem antecipar o provisionamento.
+
+| Componente | Evidência / estado |
+|---|---|
+| Bootstrap | 6 recursos do primeiro ciclo, não alterados nesta sessão |
+| Persistent | Apply confirmado: 2 added, 0 changed, 0 destroyed; 15 recursos esperados no total |
+| Runtime | Plan confirmado: 70 to add, 0 to change, 0 to destroy; não aplicado |
+| ECR | Cinco repositórios possuem a tag comum `ca23493e3c1e6e45fc96b27c4d7e5468a05cad64` |
+| CI | Publicação observada; aprovação integral dos gates e CI do IaC após alteração ainda não comprovadas |
+| Helm | Lint aprovado; templates de Secrets e Ingress renderizados; commit das imagens confirmado |
+| ACM | Certificado público não exportável solicitado em us-east-2 para `togglemaster.ferr-ai.dev`; validação DNS informada pelo responsável |
+| Argo CD | Ainda não configurado nem instalado |
+| Homologação | Nenhum deployment da aplicação no EKS nesta sessão |
+
+O commit de integração de Secrets e o push final do Ingress foram orientados, mas seus hashes/execução não foram apresentados. Conferir `git status`, `git log -5 --oneline` e CI em ambos os repositórios. O ARN ACM e a tag ECR não são credenciais.
+
+
 **Data:** 03/12/2026 | **Ponto de retomada:** sanitização das imagens Docker | **Runtime:** state vazio após 70 destruições em 8min53s.
 
 ## Instruções de retomada
@@ -124,3 +143,13 @@ Trabalhar no repositório `togglemaster-app-f3` com o Runtime desligado. Priorid
 5. Revisar `helm lint` e `helm template` localmente; reprovisionar apenas quando houver necessidade de integração. No próximo start, medir o apply completo, verificar 70 adições e plan sem mudanças, testar bancos/cache e Pod Identity antes da instalação dos controllers e GitOps.
 
 Confirmar também commit/push e CI da correção RDS, pois a execução IaC #18 precede essa mudança. Nenhuma nova execução de scanner, Terraform ou auditoria do HEAD foi realizada nesta atualização documental.
+
+
+## Alteração de Secrets e permissões — 08/12/2026
+
+Foram adicionados somente dois containers de Secrets em `persistent/secrets-manager.tf`: `togglemaster/application/auth` e `togglemaster/application/evaluation`. Não há recursos de versão gerenciados para esses dois Secrets. Os valores operacionais serão cadastrados fora do Terraform. Mantida a chave AWS-managed e recovery_window_in_days=0 (exclusão sem recuperação). Outputs `application_secret_arns` e `application_secret_names` são mapas auth/evaluation; não expõem valores.
+
+No runtime, `main.tf` consome os ARNs pelo remote state, `modules/iam/variables.tf` recebe map(string) e `modules/iam/main.tf` acrescenta values(var.application_secret_arns) ao concat de recursos da política ESO. As ações e associações Pod Identity permanecem iguais; escopo passa de quatro para seis ARNs exatos, sem wildcard novo. Não houve mudança de arquitetura.
+
+Evidência: persistent plan 2/0/0 e apply 2/0/0; runtime plan 70/0/0 sem apply. CI após as alterações e permissões efetivas em execução ainda a confirmar. O plano do runtime foi exibido sem -out; gerar novo plano revisado antes do apply. ACM emitido manualmente fora do Terraform e CNAME Cloudflare também fora do state. Certificado público não exportável em us-east-2, domínio togglemaster.ferr-ai.dev. Preservar validação DNS e verificar validade a cada novo start; atualizar CNAME da aplicação após ALB ser criado. Não se deve incluir ACM nem DNS no destroy runtime.
+

@@ -65,3 +65,24 @@ Exit Code: 0
 ```
 
 A separação das camadas foi validada na prática: os cinco ECRs, quatro containers de Secrets e recursos IAM/OIDC do Persistent permanecem gerenciados e sem divergências. Os seis recursos do Bootstrap não foram alvo do destroy; não foi executado novo plan dessa camada após a operação. O backend e o histórico de versões do state devem permanecer disponíveis. Versões antigas de Secrets e roles service-linked podem continuar existindo; state vazio não substitui inventário independente da AWS nem comprova custo zero. O tempo total do apply não foi medido. Recriação completa após destroy, autenticação RDS/Redis, DNS interno de serviço e permissões efetivas de workloads continuam pendentes.
+
+
+## Alteração de Secrets e permissões — 08/12/2026
+
+Foram adicionados somente dois containers de Secrets em `persistent/secrets-manager.tf`: `togglemaster/application/auth` e `togglemaster/application/evaluation`. Não há recursos de versão gerenciados para esses dois Secrets. Os valores operacionais serão cadastrados fora do Terraform. Mantida a chave AWS-managed e recovery_window_in_days=0 (exclusão sem recuperação). Outputs `application_secret_arns` e `application_secret_names` são mapas auth/evaluation; não expõem valores.
+
+No runtime, `main.tf` consome os ARNs pelo remote state, `modules/iam/variables.tf` recebe map(string) e `modules/iam/main.tf` acrescenta values(var.application_secret_arns) ao concat de recursos da política ESO. As ações e associações Pod Identity permanecem iguais; escopo passa de quatro para seis ARNs exatos, sem wildcard novo. Não houve mudança de arquitetura.
+
+Evidência: persistent plan 2/0/0 e apply 2/0/0; runtime plan 70/0/0 sem apply. CI após as alterações e permissões efetivas em execução ainda a confirmar. O plano do runtime foi exibido sem -out; gerar novo plano revisado antes do apply. ACM emitido manualmente fora do Terraform e CNAME Cloudflare também fora do state. Certificado público não exportável em us-east-2, domínio togglemaster.ferr-ai.dev. Preservar validação DNS e verificar validade a cada novo start; atualizar CNAME da aplicação após ALB ser criado. Não se deve incluir ACM nem DNS no destroy runtime.
+
+### Ponto de retomada
+
+1. Conferir commits, push e CI dos dois repositórios, incluindo gates independentes e eventual atualização de imagens no GitOps; não afirmar CI/CD integral.
+2. Aprender Argo CD e criar manifesto Application em `gitops/argocd`; confirmar URL real do repo, branch main, path gitops/charts e namespace togglemaster. Decidir sync manual inicial e estratégia de atualização dos values antes de habilitar automação.
+3. Revisar versões/compatibilidade dos controllers (ESO v1, KEDA e Pod Identity, AWS LBC com rewrite, Metrics Server, Argo CD); revisar capacidade e IAM. Só então aprovar novo plan/apply runtime.
+4. Atualizar kubeconfig, conferir nodes e dependências; preencher hosts obtidos dos outputs Terraform, cadastrar MASTER_KEY, instalar controllers/CRDs antes da aplicação. Validar acesso real a PostgreSQL, Redis TLS, SQS e DynamoDB.
+5. Sincronizar de forma controlada; inicializar bancos conforme código original, iniciar Auth e gerar API Key válida, cadastrar no Secrets Manager e validar Evaluation. Evitar esperar saúde global antes de gerar chave necessária ao Evaluation.
+6. Obter DNS do ALB, atualizar CNAME no Cloudflare, testar TLS e rotas dos cinco serviços, chamadas funcionais, HPA/KEDA e GitOps. Antes de destruir, remover Ingress e recursos externos dos controllers enquanto cluster está ativo e aguardar limpeza do ALB.
+
+Não há garantia de funcionamento apenas por Helm lint/template. Os endpoints vazios, API Key dinâmica, instalação dos controllers e validação de integração são bloqueadores de deployment imediato.
+
