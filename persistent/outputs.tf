@@ -1,3 +1,4 @@
+
 output "ecr_repository_urls" {
   description = "URLs dos repositórios ECR"
   value = {
@@ -40,4 +41,24 @@ output "redis_secret_arn" {
 output "redis_secret_name" {
   description = "Nome do Secret utilizado pelo ElastiCache Redis"
   value       = aws_secretsmanager_secret.redis.name
+}
+
+# APPLICATION SECRETS
+
+output "application_secret_arns" {
+  description = "ARNs dos Secrets das aplicações Auth e Evaluation"
+
+  value = {
+    auth       = aws_secretsmanager_secret.auth.arn
+    evaluation = aws_secretsmanager_secret.evaluation.arn
+  }
+}
+
+output "application_secret_names" {
+  description = "Nomes dos Secrets das aplicações Auth e Evaluation"
+
+  value = {
+    auth       = aws_secretsmanager_secret.auth.name
+    evaluation = aws_secretsmanager_secret.evaluation.name
+  }
 }

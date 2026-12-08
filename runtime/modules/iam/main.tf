@@ -128,6 +128,7 @@ resource "aws_iam_role" "external_secrets" {
   }
 }
 
+
 data "aws_iam_policy_document" "external_secrets" {
   statement {
     sid    = "ReadSecretsManager"
@@ -142,10 +143,12 @@ data "aws_iam_policy_document" "external_secrets" {
 
     resources = concat(
       values(var.database_secret_arns),
-      [var.redis_secret_arn]
+      [var.redis_secret_arn],
+      values(var.application_secret_arns)
     )
   }
 }
+
 
 resource "aws_iam_policy" "external_secrets" {
   name        = "ToggleMaster-External-Secrets-Policy"

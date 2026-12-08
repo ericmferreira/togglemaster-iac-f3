@@ -1,3 +1,4 @@
+
 variable "database_secret_arns" {
   description = "ARNs dos Secrets utilizados pelo External Secrets Operator"
   type        = map(string)
@@ -16,4 +17,9 @@ variable "dynamodb_table_arn" {
 variable "redis_secret_arn" {
   description = "ARN do Secret utilizado pelo ElastiCache Redis"
   type        = string
+}
+
+variable "application_secret_arns" {
+  description = "ARNs dos Secrets das aplicações Auth e Evaluation"
+  type        = map(string)
 }
